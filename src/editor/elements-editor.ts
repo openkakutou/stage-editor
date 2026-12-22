@@ -142,6 +142,21 @@ function displayName(el: BGElement): string {
 
 const UNSET_SPRITE: SpriteRef = Object.freeze({ group: -1, image: -1 });
 
+/** An element's sprite reference with whether it was read without one, as one undoable value. */
+interface ElementSprite {
+  sprite: SpriteRef;
+  noSprite: boolean | undefined;
+}
+
+function spriteOf(el: BGElement): ElementSprite {
+  return { sprite: { ...el.sprite }, noSprite: el.noSprite };
+}
+
+function restoreSprite(el: BGElement, value: ElementSprite): void {
+  el.sprite = { ...value.sprite };
+  el.noSprite = value.noSprite;
+}
+
 export function blankElement(): BGElement {
   return {
     name: "",
@@ -335,10 +350,10 @@ export function renderElementsEditor(
         // element's own *previous* sprite (not necessarily the same as any
         // other's) is snapshotted up front to restore correctly on undo.
         const indices = selectedElementIndices(elements(), selectedElements);
-        const previousSprites = new Map<BGElement, SpriteRef>();
+        const previousSprites = new Map<BGElement, ElementSprite>();
         for (const index of indices) {
           const target = elements()[index];
-          if (target) previousSprites.set(target, { ...target.sprite });
+          if (target) previousSprites.set(target, spriteOf(target));
         }
         const applyNew = () => {
           applySpriteReassignment(elements(), indices, sprite);
@@ -346,7 +361,7 @@ export function renderElementsEditor(
         };
         const applyOld = () => {
           for (const [target, previous] of previousSprites) {
-            target.sprite = { ...previous };
+            restoreSprite(target, previous);
           }
           rerender();
         };
@@ -1180,18 +1195,19 @@ function buildSpritePicker(
   }
 
   select.addEventListener("change", () => {
-    const oldValue = el.sprite;
-    const newValue: SpriteRef =
-      select.value === UNSET_OPTION_VALUE
-        ? { ...UNSET_SPRITE }
-        : (() => {
-            const [group, image] = select.value.split(",").map(Number);
-            return { group, image };
-          })();
-    const apply = (value: SpriteRef) => {
-      el.sprite = { ...value };
+    const oldValue = spriteOf(el);
+    const chosen: SpriteRef = { ...UNSET_SPRITE };
+    if (select.value !== UNSET_OPTION_VALUE) {
+      const [group, image] = select.value.split(",").map(Number);
+      chosen.group = group;
+      chosen.image = image;
+    }
+    // A chosen sprite is saved, 0,0 included, even for an element read without one.
+    const newValue: ElementSprite = { sprite: chosen, noSprite: false };
+    const apply = (value: ElementSprite) => {
+      restoreSprite(el, value);
       onTouch();
-      select.value = spriteRefToOptionValue(value);
+      select.value = spriteRefToOptionValue(value.sprite);
       select.classList.remove("is-invalid");
       select.removeAttribute("aria-invalid");
       errorEl.hidden = true;

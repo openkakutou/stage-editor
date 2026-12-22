@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A layer added in the editor, or by the new stage wizard, now shows in the game: it used to be saved with a drawing scale of 0 and drawn with no size, and a new stage now keeps the camera tension of 50 the game uses. The editor uses the `stage` module v0.28.1.
 - A stage's sprite sheet is read by the current `sff` library, with one module less to download.
 - An internal error of the `stage` module shows its message instead of stopping the action without one.
+- A sprite chosen for a layer that had none in the stage file is now saved, sprite 0,0 included: it used to be dropped on save. A layer whose sprite is not touched is saved as it was read.
 
 ## [0.13.1] - 2026-10-07
 

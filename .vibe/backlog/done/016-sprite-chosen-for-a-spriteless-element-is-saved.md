@@ -1,5 +1,5 @@
 ---
-status: todo
+status: done
 depends_on: []
 ---
 # A sprite chosen for a sprite-less element is saved
@@ -10,8 +10,11 @@ A background element read from a stage file without `spriteno` carries `noSprite
 🔒 MUST: MUGEN 1.0/1.1 and Ikemen GO compatibility; Ikemen GO is the reference.
 
 ## Acceptance Criteria
-- [ ] Choosing any sprite, 0,0 included, for an element read without `spriteno` clears `noSprite`, and the saved file has that `spriteno`
-- [ ] An element whose sprite is not touched keeps `noSprite` as read, so its save stays as Ikemen GO read it
+- [x] Choosing any sprite, 0,0 included, for an element read without `spriteno` clears `noSprite`, and the saved file has that `spriteno`
+- [x] An element whose sprite is not touched keeps `noSprite` as read, so its save stays as Ikemen GO read it
 
 ## Notes
 Cross-repo: needs the `stage` WASM pin at a release that includes stage#029 (stage v0.21.2 or later); the pin is v0.16.0 today (`.github/workflows/deploy-pages.yml`).
+
+## Result
+Choosing a sprite clears `noSprite`, one layer or several at once, undo included; tested on the real module.

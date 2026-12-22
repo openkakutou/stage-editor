@@ -46,5 +46,7 @@ export function applySpriteReassignment(
     const el = elements[index];
     if (el === undefined) continue;
     el.sprite = { ...sprite };
+    // A chosen sprite is saved, 0,0 included, even for an element read without one.
+    el.noSprite = false;
   }
 }

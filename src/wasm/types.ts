@@ -39,6 +39,12 @@ export interface BGElement {
   type: BGElementType;
   /** Static sprite reference, used by "normal"/"parallax", zero-value for "anim". */
   sprite: SpriteRef;
+  /**
+   * True when the element was read without `spriteno`: the library then saves
+   * none for sprite 0,0. Absent on an element built in the editor. Choosing a
+   * sprite clears it.
+   */
+  noSprite?: boolean;
   /** `.air` action number this element plays, used only by "anim". */
   actionNumber: number;
   /** Draw order relative to characters: 0 behind, 1 in front. */
