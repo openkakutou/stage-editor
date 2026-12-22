@@ -19,6 +19,10 @@ function element(overrides: Partial<BGElement> = {}): BGElement {
     tileY: 0,
     tileSpacingX: 0,
     tileSpacingY: 0,
+    scaleStartX: 1,
+    scaleStartY: 1,
+    xScaleTop: 1,
+    xScaleBottom: 1,
     ...overrides,
   };
 }
@@ -39,6 +43,7 @@ function stageWith(elements: BGElement[] | null): StageData {
       far: 0,
       fov: 0,
       yShift: 0,
+      tension: 50,
     },
     elements,
     cameraBounds: { left: 0, right: 0, high: 0, low: 0 },

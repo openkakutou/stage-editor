@@ -19,6 +19,7 @@ function stageWith(overrides: Partial<StageData> = {}): StageData {
       far: 0,
       fov: 0,
       yShift: 0,
+      tension: 50,
     },
     elements: null,
     cameraBounds: { left: -180, right: 180, high: -240, low: 0 },

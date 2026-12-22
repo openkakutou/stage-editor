@@ -29,6 +29,8 @@ export interface BGdef {
   far: number;
   fov: number;
   yShift: number;
+  /** `[Camera]` `tension`: Ikemen GO's default is 50, which the library reads when the key is absent. */
+  tension: number;
 }
 
 /** A single `[BG element_name]` section — one layer of the stage's background. */
@@ -49,6 +51,12 @@ export interface BGElement {
   tileY: number;
   tileSpacingX: number;
   tileSpacingY: number;
+  /** `scalestart`: 1,1 when the key is absent, never 0 (a layer of no size). */
+  scaleStartX: number;
+  scaleStartY: number;
+  /** `xscale`, the parallax top and bottom scale: 1,1 when absent. */
+  xScaleTop: number;
+  xScaleBottom: number;
 }
 
 /** The box the camera's own position is clamped to (`[Camera]` bounds). */

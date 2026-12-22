@@ -4,6 +4,7 @@
 // .vibe/decisions/003-new-stage-defaults-and-unsaved-changes-guard.md for
 // the reasoning behind the specific default values and the "unset sprite
 // reference" choice for template elements.
+import { blankElement } from "../editor/elements-editor.ts";
 import type { BGElement, StageData } from "../wasm/types.ts";
 
 /** Standard MUGEN/Ikemen GO local coordinate space (width × height), used by the large majority of real stages. */
@@ -30,6 +31,9 @@ function baseStage(name: string): StageData {
       far: 0,
       fov: 0,
       yShift: 0,
+      // Ikemen GO's default camera tension, which the library reads when
+      // the key is absent and writes as given.
+      tension: 50,
     },
     elements: [],
     // A generous, symmetric default range — wide enough that a first-time
@@ -70,27 +74,13 @@ export function createBlankStage(): StageData {
 }
 
 function unassignedElement(overrides: Partial<BGElement>): BGElement {
-  return {
-    name: "",
-    type: "normal",
-    // The established "not yet assigned" sentinel (see
-    // elements-editor.ts's own `resolveSpriteRefStatus`) — never a
-    // fabricated reference like {0, 0}, which would incorrectly render as
-    // an "invalid reference" error the moment the editor shows it, since a
-    // from-scratch stage has no real sprite sheet attached yet.
-    sprite: { group: -1, image: -1 },
-    actionNumber: 0,
-    layerNo: 0,
-    startX: 0,
-    startY: 0,
-    deltaX: 1,
-    deltaY: 1,
-    tileX: 0,
-    tileY: 0,
-    tileSpacingX: 0,
-    tileSpacingY: 0,
-    ...overrides,
-  };
+  // `blankElement` carries the library's defaults and the established "not
+  // yet assigned" sprite sentinel (see elements-editor.ts's own
+  // `resolveSpriteRefStatus`) — never a fabricated reference like {0, 0},
+  // which would incorrectly render as an "invalid reference" error the moment
+  // the editor shows it, since a from-scratch stage has no real sprite sheet
+  // attached yet.
+  return { ...blankElement(), ...overrides };
 }
 
 export interface StageTemplate {

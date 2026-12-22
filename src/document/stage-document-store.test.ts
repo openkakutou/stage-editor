@@ -24,6 +24,7 @@ function emptyStage(spriteFile = "stage0.sff"): StageData {
       far: 0,
       fov: 0,
       yShift: 0,
+      tension: 50,
     },
     elements: null,
     cameraBounds: { left: 0, right: 0, high: 0, low: 0 },

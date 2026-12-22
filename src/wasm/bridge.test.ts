@@ -156,6 +156,7 @@ describe("saveStage", () => {
         far: 0,
         fov: 0,
         yShift: 0,
+        tension: 50,
       },
       elements: [],
       cameraBounds: { left: 0, right: 0, high: 0, low: 0 },

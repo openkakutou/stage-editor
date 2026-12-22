@@ -142,7 +142,7 @@ function displayName(el: BGElement): string {
 
 const UNSET_SPRITE: SpriteRef = Object.freeze({ group: -1, image: -1 });
 
-function blankElement(): BGElement {
+export function blankElement(): BGElement {
   return {
     name: "",
     type: "normal",
@@ -151,12 +151,17 @@ function blankElement(): BGElement {
     layerNo: 0,
     startX: 0,
     startY: 0,
-    deltaX: 0,
-    deltaY: 0,
+    // As the library reads a layer that gives none of these keys.
+    deltaX: 1,
+    deltaY: 1,
     tileX: 0,
     tileY: 0,
     tileSpacingX: 0,
     tileSpacingY: 0,
+    scaleStartX: 1,
+    scaleStartY: 1,
+    xScaleTop: 1,
+    xScaleBottom: 1,
   };
 }
 

@@ -20,6 +20,10 @@ function element(overrides: Partial<BGElement> = {}): BGElement {
     tileY: 0,
     tileSpacingX: 0,
     tileSpacingY: 0,
+    scaleStartX: 1,
+    scaleStartY: 1,
+    xScaleTop: 1,
+    xScaleBottom: 1,
     ...overrides,
   };
 }
