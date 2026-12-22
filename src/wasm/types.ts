@@ -120,6 +120,64 @@ export interface PlayerStartZ {
   p8: number;
 }
 
+/** A colour, each channel 0 to 255. */
+export interface RGB {
+  r: number;
+  g: number;
+  b: number;
+}
+
+/** A texture a shader reads: an animation, a sprite, or both -1 when absent. */
+export interface ShaderTexture {
+  anim: number;
+  sprite: SpriteRef;
+}
+
+/** The custom shader a stage applies to its shadows or reflections. */
+export interface StageShader {
+  name: string;
+  params: number[];
+  textures: ShaderTexture[];
+}
+
+/**
+ * What `[Shadow]` or `[Reflection]` says of the image drawn for each fighter,
+ * with Ikemen GO's default for every key the file leaves out. Lengths are in
+ * the stage's localcoord units, angles in degrees. The editor changes
+ * `intensity`, `color`, `yScale`, `fadeEnd` and `fadeBegin`; the others are
+ * kept as read.
+ */
+export interface FighterImage {
+  /** 0 to 255: the shadow's opacity, the reflection's brightness. Default 128 / 0 (0 turns a reflection off). */
+  intensity: number;
+  /** Default black for a shadow, white for a reflection. */
+  color: RGB;
+  xScale: number;
+  /** Default 0.4 for a shadow, 1 for a reflection. Negative flips the image. */
+  yScale: number;
+  /** `fade.range`, first value: height at which the image is no longer drawn (fighter's y, negative above the ground). */
+  fadeEnd: number;
+  /** `fade.range`, second value: height up to which the image is at full strength. No fade unless greater than `fadeEnd`. */
+  fadeBegin: number;
+  xShear: number;
+  angle: number;
+  xAngle: number;
+  yAngle: number;
+  focalLength: number;
+  projection: "orthographic" | "perspective" | "perspective2";
+  offsetX: number;
+  offsetY: number;
+  window: number[];
+  yDelta: number;
+  shader: StageShader;
+}
+
+/** `[Reflection]`: a fighter image and the layer it is drawn in. */
+export interface Reflection extends FighterImage {
+  /** -1 draws before the fighters, 0 with the shadows. */
+  layerNo: number;
+}
+
 /** The full stage graph returned by `OpenKakutouStage.load`. */
 export interface StageData {
   /** `[Info]` `name` — empty string when the stage's `.def` doesn't set it. */
@@ -139,6 +197,8 @@ export interface StageData {
   model: Model;
   scaling: Scaling;
   playerStartZ: PlayerStartZ;
+  shadow: FighterImage;
+  reflection: Reflection;
 }
 
 /**

@@ -44,7 +44,25 @@
     "boundaryLeft": "Limite Gauche",
     "boundaryRight": "Limite Droite",
     "boundaryTop": "Limite Haut",
-    "boundaryBottom": "Limite Bas"
+    "boundaryBottom": "Limite Bas",
+    "shadowHeading": "Ombre",
+    "reflectionHeading": "Reflet",
+    "shadowColor": "Couleur de l'ombre",
+    "shadowIntensity": "Intensité de l'ombre",
+    "shadowIntensityHelp": "De 0 (invisible) à 255 (totalement opaque). Nombres entiers uniquement.",
+    "shadowHeight": "Hauteur de l'ombre",
+    "shadowHeightHelp": "Taille verticale de l'ombre : 1 est la taille du combattant, 0,4 la valeur par défaut. Une valeur négative la retourne.",
+    "shadowFadeStart": "Hauteur de début du fondu de l'ombre",
+    "shadowFadeEnd": "Hauteur de fin du fondu de l'ombre",
+    "shadowFadeStartHelp": "Hauteur du combattant au-dessus du sol à laquelle l'ombre commence à s'estomper, en unités du stage. Les hauteurs sont négatives au-dessus du sol : -100 est plus haut que -50.",
+    "shadowFadeEndHelp": "Hauteur à laquelle l'ombre est totalement estompée et n'est plus dessinée, par exemple -400. Les hauteurs sont négatives au-dessus du sol. Il n'y a pas de fondu si la hauteur de début n'est pas supérieure à celle-ci (-100 est supérieur à -400).",
+    "reflectionColor": "Couleur du reflet",
+    "reflectionIntensity": "Intensité du reflet",
+    "reflectionIntensityHelp": "De 0 à 255, nombres entiers uniquement. 0 désactive le reflet.",
+    "reflectionHeight": "Hauteur du reflet",
+    "reflectionHeightHelp": "Taille verticale du reflet : 1 est la taille du combattant. Une valeur négative le retourne.",
+    "wholeNumberRequired": "{{label}} doit être un nombre entier.",
+    "intensityRange": "{{label}} doit être un nombre entier de 0 à 255."
   },
   "common": {
     "numberRequired": "{{label}} doit être un nombre."

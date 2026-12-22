@@ -143,6 +143,22 @@
   grid-column: 1 / -1;
 }
 
+.characteristics-editor__image {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  align-items: start;
+  gap: var(--wuik-space-3);
+}
+
+.characteristics-editor__image h2 {
+  grid-column: 1 / -1;
+}
+
+.characteristics-editor__help {
+  font-size: var(--wuik-font-size-sm);
+  color: var(--wuik-color-text-muted);
+}
+
 .characteristics-editor__field {
   display: flex;
   flex-direction: column;

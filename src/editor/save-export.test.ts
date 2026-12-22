@@ -2,6 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import type { StageDocument } from "../document/stage-document-store.ts";
 import { initAppI18n } from "../i18n/i18n.ts";
 import type { SaveResult, StageData } from "../wasm/types.ts";
+import {
+  defaultReflection,
+  defaultShadow,
+} from "../wizard/new-stage-defaults.ts";
 import { renderSaveExport } from "./save-export.ts";
 
 function stage(): StageData {
@@ -43,6 +47,8 @@ function stage(): StageData {
       bottomScale: 0,
     },
     playerStartZ: { p1: 0, p2: 0, p3: 0, p4: 0, p5: 0, p6: 0, p7: 0, p8: 0 },
+    shadow: defaultShadow(),
+    reflection: defaultReflection(),
   };
 }
 

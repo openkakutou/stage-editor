@@ -2,6 +2,10 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  defaultReflection,
+  defaultShadow,
+} from "../wizard/new-stage-defaults.ts";
+import {
   loadSpriteSheet,
   loadStage,
   resetWasmBridgeForTests,
@@ -179,6 +183,8 @@ describe("saveStage", () => {
         bottomScale: 0,
       },
       playerStartZ: { p1: 0, p2: 0, p3: 0, p4: 0, p5: 0, p6: 0, p7: 0, p8: 0 },
+      shadow: defaultShadow(),
+      reflection: defaultReflection(),
     };
 
     const result = await saveStage(new Uint8Array(0), newStage, testOptions);

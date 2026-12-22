@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The shadow (colour, intensity, height, and the heights where it starts and ends to fade) and the reflection (colour, intensity, height) of a stage can be edited, in English and French. A new stage carries Ikemen GO's defaults. The app now uses the stage library v0.32.0.
+
 ### Changed
 
 - Moved to the redesigned shared look (web-ui-kit 0.17, "Studio": dark by default, new colour tokens, 14 px text and 34 px controls).

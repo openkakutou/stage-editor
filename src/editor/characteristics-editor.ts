@@ -39,7 +39,7 @@
 // ever merging across two different fields.
 import type { Command } from "@openkakutou/web-ui-kit";
 import { t } from "../i18n/i18n.ts";
-import type { StageData } from "../wasm/types.ts";
+import type { FighterImage, RGB, StageData } from "../wasm/types.ts";
 import { fieldCommand } from "./field-command.ts";
 
 export interface CharacteristicsEditorOptions {
@@ -160,8 +160,223 @@ export function renderCharacteristicsEditor(
     );
   }
 
-  container.append(identity, camera, boundaries);
+  const shadow = buildImagePanel("shadow", stage.shadow, onChange);
+  const reflection = buildImagePanel("reflection", stage.reflection, onChange);
+
+  container.append(identity, camera, boundaries, shadow, reflection);
   root.appendChild(container);
+}
+
+type ImageKind = "shadow" | "reflection";
+
+function imageTexts(kind: ImageKind) {
+  if (kind === "shadow") {
+    return {
+      heading: t("characteristics.shadowHeading", "Shadow"),
+      color: t("characteristics.shadowColor", "Shadow Color"),
+      intensity: t("characteristics.shadowIntensity", "Shadow Intensity"),
+      intensityHelp: t(
+        "characteristics.shadowIntensityHelp",
+        "From 0 (invisible) to 255 (fully opaque). Whole numbers only.",
+      ),
+      height: t("characteristics.shadowHeight", "Shadow Height"),
+      heightHelp: t(
+        "characteristics.shadowHeightHelp",
+        "Vertical size of the shadow: 1 is the fighter's size, 0.4 is the default. A negative value flips it.",
+      ),
+    };
+  }
+  return {
+    heading: t("characteristics.reflectionHeading", "Reflection"),
+    color: t("characteristics.reflectionColor", "Reflection Color"),
+    intensity: t("characteristics.reflectionIntensity", "Reflection Intensity"),
+    intensityHelp: t(
+      "characteristics.reflectionIntensityHelp",
+      "From 0 to 255, whole numbers only. 0 turns the reflection off.",
+    ),
+    height: t("characteristics.reflectionHeight", "Reflection Height"),
+    heightHelp: t(
+      "characteristics.reflectionHeightHelp",
+      "Vertical size of the reflection: 1 is the fighter's size. A negative value flips it.",
+    ),
+  };
+}
+
+function wholeNumber(label: string): (value: number) => string | null {
+  return (value) => {
+    if (Number.isInteger(value)) return null;
+    return t(
+      "characteristics.wholeNumberRequired",
+      "{{label}} must be a whole number.",
+      { label },
+    );
+  };
+}
+
+function intensityInRange(label: string): (value: number) => string | null {
+  return (value) => {
+    if (Number.isInteger(value) && value >= 0 && value <= 255) return null;
+    return t(
+      "characteristics.intensityRange",
+      "{{label}} must be a whole number from 0 to 255.",
+      { label },
+    );
+  };
+}
+
+function buildImagePanel(
+  kind: ImageKind,
+  image: FighterImage,
+  onChange: (command: Command) => void,
+): HTMLElement {
+  const texts = imageTexts(kind);
+  const panel = document.createElement("wuik-panel");
+  panel.className = `characteristics-editor__panel characteristics-editor__image characteristics-editor__${kind}`;
+  const title = document.createElement("h2");
+  title.textContent = texts.heading;
+  panel.appendChild(title);
+
+  panel.appendChild(
+    buildColorField(
+      `${kind}.color`,
+      texts.color,
+      image.color,
+      (color) => {
+        image.color = color;
+      },
+      onChange,
+    ),
+  );
+  panel.appendChild(
+    buildNumericField(
+      `${kind}.intensity`,
+      texts.intensity,
+      image.intensity,
+      (value) => {
+        image.intensity = value;
+      },
+      onChange,
+      {
+        validate: intensityInRange(texts.intensity),
+        help: texts.intensityHelp,
+      },
+    ),
+  );
+  panel.appendChild(
+    buildNumericField(
+      `${kind}.yScale`,
+      texts.height,
+      image.yScale,
+      (value) => {
+        image.yScale = value;
+      },
+      onChange,
+      { help: texts.heightHelp },
+    ),
+  );
+
+  if (kind === "shadow") {
+    const startLabel = t(
+      "characteristics.shadowFadeStart",
+      "Shadow Fade Start Height",
+    );
+    const endLabel = t(
+      "characteristics.shadowFadeEnd",
+      "Shadow Fade End Height",
+    );
+    panel.appendChild(
+      buildNumericField(
+        "shadow.fadeBegin",
+        startLabel,
+        image.fadeBegin,
+        (value) => {
+          image.fadeBegin = value;
+        },
+        onChange,
+        {
+          validate: wholeNumber(startLabel),
+          help: t(
+            "characteristics.shadowFadeStartHelp",
+            "Height of the fighter above the ground where the shadow starts to fade, in stage units. Heights are negative above the ground: -100 is higher than -50.",
+          ),
+        },
+      ),
+    );
+    panel.appendChild(
+      buildNumericField(
+        "shadow.fadeEnd",
+        endLabel,
+        image.fadeEnd,
+        (value) => {
+          image.fadeEnd = value;
+        },
+        onChange,
+        {
+          validate: wholeNumber(endLabel),
+          help: t(
+            "characteristics.shadowFadeEndHelp",
+            "Height where the shadow is fully faded and no longer drawn, e.g. -400. Heights are negative above the ground. There is no fade unless the start height is greater than this one (-100 is greater than -400).",
+          ),
+        },
+      ),
+    );
+  }
+  return panel;
+}
+
+function toHex(color: RGB): string {
+  const channel = (n: number) => n.toString(16).padStart(2, "0");
+  return `#${channel(color.r)}${channel(color.g)}${channel(color.b)}`;
+}
+
+function fromHex(hex: string): RGB {
+  return {
+    r: Number.parseInt(hex.slice(1, 3), 16),
+    g: Number.parseInt(hex.slice(3, 5), 16),
+    b: Number.parseInt(hex.slice(5, 7), 16),
+  };
+}
+
+function buildColorField(
+  field: string,
+  label: string,
+  initialValue: RGB,
+  commit: (value: RGB) => void,
+  onChange: (command: Command) => void,
+): HTMLElement {
+  const wrapper = document.createElement("div");
+  wrapper.className = "characteristics-editor__field";
+
+  const labelEl = document.createElement("span");
+  labelEl.className = "characteristics-editor__label";
+  labelEl.dataset.labelFor = field;
+  labelEl.textContent = label;
+  wrapper.appendChild(labelEl);
+
+  const picker = document.createElement("wuik-color-picker");
+  picker.dataset.field = field;
+  picker.setAttribute("label", label);
+  picker.setAttribute("value", toHex(initialValue));
+  wrapper.appendChild(picker);
+
+  let currentValue = initialValue;
+
+  picker.addEventListener("wuik-change", (event) => {
+    const newValue = fromHex(
+      (event as CustomEvent<{ value: string }>).detail.value,
+    );
+    const oldValue = currentValue;
+    if (toHex(newValue) === toHex(oldValue)) return;
+    const apply = (value: RGB) => {
+      commit(value);
+      currentValue = value;
+      picker.setAttribute("value", toHex(value));
+    };
+    apply(newValue);
+    onChange(fieldCommand({ oldValue, newValue, apply, coalesceKey: field }));
+  });
+
+  return wrapper;
 }
 
 function buildTextField(
@@ -204,12 +419,20 @@ function buildTextField(
   return wrapper;
 }
 
+interface NumericFieldOptions {
+  /** A message when the number is not acceptable, else null. */
+  validate?: (value: number) => string | null;
+  /** Help text shown under the input. */
+  help?: string;
+}
+
 function buildNumericField(
   field: string,
   label: string,
   initialValue: number,
   commit: (value: number) => void,
   onChange: (command: Command) => void,
+  options: NumericFieldOptions = {},
 ): HTMLElement {
   const wrapper = document.createElement("div");
   wrapper.className = "characteristics-editor__field";
@@ -230,6 +453,15 @@ function buildNumericField(
   input.dataset.field = field;
   input.value = String(initialValue);
   wrapper.appendChild(input);
+
+  if (options.help !== undefined) {
+    const helpEl = document.createElement("span");
+    helpEl.className = "characteristics-editor__help";
+    helpEl.id = `${inputId}-help`;
+    helpEl.textContent = options.help;
+    input.setAttribute("aria-describedby", helpEl.id);
+    wrapper.appendChild(helpEl);
+  }
 
   const errorEl = document.createElement("span");
   errorEl.className = "characteristics-editor__field-error";
@@ -258,6 +490,11 @@ function buildNumericField(
       setInvalid(
         t("common.numberRequired", "{{label}} must be a number.", { label }),
       );
+      return;
+    }
+    const problem = options.validate?.(value) ?? null;
+    if (problem !== null) {
+      setInvalid(problem);
       return;
     }
     setInvalid(null);

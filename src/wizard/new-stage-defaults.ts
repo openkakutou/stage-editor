@@ -5,11 +5,62 @@
 // the reasoning behind the specific default values and the "unset sprite
 // reference" choice for template elements.
 import { blankElement } from "../editor/elements-editor.ts";
-import type { BGElement, StageData } from "../wasm/types.ts";
+import type {
+  BGElement,
+  FighterImage,
+  Reflection,
+  StageData,
+} from "../wasm/types.ts";
 
 /** Standard MUGEN/Ikemen GO local coordinate space (width × height), used by the large majority of real stages. */
 const LOCAL_COORD_WIDTH = 320;
 const LOCAL_COORD_HEIGHT = 240;
+
+/** Ikemen GO's shadow, which the library reads when `[Shadow]` is absent. */
+export function defaultShadow(): FighterImage {
+  return {
+    intensity: 128,
+    color: { r: 0, g: 0, b: 0 },
+    xScale: 1,
+    yScale: 0.4,
+    fadeEnd: 0,
+    fadeBegin: 0,
+    xShear: 0,
+    angle: 0,
+    xAngle: 0,
+    yAngle: 0,
+    focalLength: 0,
+    projection: "orthographic",
+    offsetX: 0,
+    offsetY: 0,
+    window: [0, 0, 0, 0],
+    yDelta: 1,
+    shader: absentShader(),
+  };
+}
+
+/** Ikemen GO's reflection: intensity 0, so none is drawn until the author sets one. */
+export function defaultReflection(): Reflection {
+  return {
+    ...defaultShadow(),
+    intensity: 0,
+    color: { r: 255, g: 255, b: 255 },
+    yScale: 1,
+    layerNo: 0,
+  };
+}
+
+function absentShader(): FighterImage["shader"] {
+  const absent = { anim: -1, sprite: { group: -1, image: -1 } };
+  return {
+    name: "",
+    params: new Array(16).fill(0),
+    textures: [
+      { anim: absent.anim, sprite: { ...absent.sprite } },
+      { anim: absent.anim, sprite: { ...absent.sprite } },
+    ],
+  };
+}
 
 function baseStage(name: string): StageData {
   return {
@@ -61,6 +112,8 @@ function baseStage(name: string): StageData {
       bottomScale: 0,
     },
     playerStartZ: { p1: 0, p2: 0, p3: 0, p4: 0, p5: 0, p6: 0, p7: 0, p8: 0 },
+    shadow: defaultShadow(),
+    reflection: defaultReflection(),
   };
 }
 

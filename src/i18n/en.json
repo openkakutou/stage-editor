@@ -44,7 +44,25 @@
     "boundaryLeft": "Boundary Left",
     "boundaryRight": "Boundary Right",
     "boundaryTop": "Boundary Top",
-    "boundaryBottom": "Boundary Bottom"
+    "boundaryBottom": "Boundary Bottom",
+    "shadowHeading": "Shadow",
+    "reflectionHeading": "Reflection",
+    "shadowColor": "Shadow Color",
+    "shadowIntensity": "Shadow Intensity",
+    "shadowIntensityHelp": "From 0 (invisible) to 255 (fully opaque). Whole numbers only.",
+    "shadowHeight": "Shadow Height",
+    "shadowHeightHelp": "Vertical size of the shadow: 1 is the fighter's size, 0.4 is the default. A negative value flips it.",
+    "shadowFadeStart": "Shadow Fade Start Height",
+    "shadowFadeEnd": "Shadow Fade End Height",
+    "shadowFadeStartHelp": "Height of the fighter above the ground where the shadow starts to fade, in stage units. Heights are negative above the ground: -100 is higher than -50.",
+    "shadowFadeEndHelp": "Height where the shadow is fully faded and no longer drawn, e.g. -400. Heights are negative above the ground. There is no fade unless the start height is greater than this one (-100 is greater than -400).",
+    "reflectionColor": "Reflection Color",
+    "reflectionIntensity": "Reflection Intensity",
+    "reflectionIntensityHelp": "From 0 to 255, whole numbers only. 0 turns the reflection off.",
+    "reflectionHeight": "Reflection Height",
+    "reflectionHeightHelp": "Vertical size of the reflection: 1 is the fighter's size. A negative value flips it.",
+    "wholeNumberRequired": "{{label}} must be a whole number.",
+    "intensityRange": "{{label}} must be a whole number from 0 to 255."
   },
   "common": {
     "numberRequired": "{{label}} must be a number."

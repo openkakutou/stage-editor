@@ -1,6 +1,11 @@
+import type { Command } from "@openkakutou/web-ui-kit";
 import { describe, expect, it, vi } from "vitest";
 import { initAppI18n } from "../i18n/i18n.ts";
 import type { StageData } from "../wasm/types.ts";
+import {
+  defaultReflection,
+  defaultShadow,
+} from "../wizard/new-stage-defaults.ts";
 import { renderCharacteristicsEditor } from "./characteristics-editor.ts";
 
 function stageWith(overrides: Partial<StageData> = {}): StageData {
@@ -42,6 +47,8 @@ function stageWith(overrides: Partial<StageData> = {}): StageData {
       bottomScale: 0,
     },
     playerStartZ: { p1: 0, p2: 0, p3: 0, p4: 0, p5: 0, p6: 0, p7: 0, p8: 0 },
+    shadow: defaultShadow(),
+    reflection: defaultReflection(),
     ...overrides,
   };
 }
@@ -234,6 +241,204 @@ describe("renderCharacteristicsEditor — localized rendering (backlog item 010)
         'label[for="characteristics-editor-cameraBounds.left"]',
       )?.textContent,
     ).toBe("Caméra Gauche");
+
+    await i18n.changeLanguage("en");
+  });
+});
+
+describe("renderCharacteristicsEditor — shadow and reflection (backlog item 018)", () => {
+  function pickerFor(root: HTMLElement, field: string): HTMLElement {
+    const el = root.querySelector<HTMLElement>(`[data-field="${field}"]`);
+    if (!el) throw new Error(`no colour input for field ${field}`);
+    return el;
+  }
+
+  function pickColor(picker: HTMLElement, value: string): void {
+    picker.dispatchEvent(
+      new CustomEvent("wuik-change", { detail: { value }, bubbles: true }),
+    );
+  }
+
+  function labelText(root: HTMLElement, field: string): string | undefined {
+    return root.querySelector(
+      `label[for="characteristics-editor-${field}"], [data-label-for="${field}"]`,
+    )?.textContent;
+  }
+
+  function stageWithShadow(): StageData {
+    const stage = stageWith();
+    stage.shadow = {
+      ...stage.shadow,
+      intensity: 96,
+      color: { r: 16, g: 32, b: 48 },
+      yScale: 0.3,
+      fadeEnd: -400,
+      fadeBegin: -100,
+      xShear: 0.25,
+      window: [1, 2, 3, 4],
+    };
+    stage.reflection = {
+      ...stage.reflection,
+      intensity: 40,
+      color: { r: 255, g: 128, b: 0 },
+      yScale: 0.9,
+      layerNo: -1,
+    };
+    return stage;
+  }
+
+  it("pre-fills the shadow and reflection settings with the stage's values", () => {
+    const root = document.createElement("div");
+    renderCharacteristicsEditor(root, stageWithShadow());
+
+    expect(inputFor(root, "shadow.intensity").value).toBe("96");
+    expect(inputFor(root, "shadow.yScale").value).toBe("0.3");
+    expect(inputFor(root, "shadow.fadeBegin").value).toBe("-100");
+    expect(inputFor(root, "shadow.fadeEnd").value).toBe("-400");
+    expect(pickerFor(root, "shadow.color").getAttribute("value")).toBe(
+      "#102030",
+    );
+    expect(inputFor(root, "reflection.intensity").value).toBe("40");
+    expect(inputFor(root, "reflection.yScale").value).toBe("0.9");
+    expect(pickerFor(root, "reflection.color").getAttribute("value")).toBe(
+      "#ff8000",
+    );
+  });
+
+  it("labels every setting in plain English, saying which fade value is which", () => {
+    const root = document.createElement("div");
+    renderCharacteristicsEditor(root, stageWithShadow());
+
+    expect(labelText(root, "shadow.color")).toBe("Shadow Color");
+    expect(labelText(root, "shadow.intensity")).toBe("Shadow Intensity");
+    expect(labelText(root, "shadow.yScale")).toBe("Shadow Height");
+    expect(labelText(root, "shadow.fadeBegin")).toBe(
+      "Shadow Fade Start Height",
+    );
+    expect(labelText(root, "shadow.fadeEnd")).toBe("Shadow Fade End Height");
+    expect(labelText(root, "reflection.color")).toBe("Reflection Color");
+    expect(labelText(root, "reflection.intensity")).toBe(
+      "Reflection Intensity",
+    );
+    expect(labelText(root, "reflection.yScale")).toBe("Reflection Height");
+  });
+
+  it("explains negative heights and that reflection intensity 0 turns it off", () => {
+    const root = document.createElement("div");
+    renderCharacteristicsEditor(root, stageWithShadow());
+
+    const fadeHelp = root.querySelector(
+      "#characteristics-editor-shadow\\.fadeEnd-help",
+    )?.textContent;
+    const reflectionHelp = root.querySelector(
+      "#characteristics-editor-reflection\\.intensity-help",
+    )?.textContent;
+    expect(fadeHelp).toContain("negative above the ground");
+    expect(reflectionHelp).toContain("0 turns the reflection off");
+    expect(
+      inputFor(root, "reflection.intensity").getAttribute("aria-describedby"),
+    ).toBe("characteristics-editor-reflection.intensity-help");
+  });
+
+  it("commits a shadow height on blur and keeps every setting it does not edit", () => {
+    const root = document.createElement("div");
+    const stage = stageWithShadow();
+    const onChange = vi.fn();
+    renderCharacteristicsEditor(root, stage, { onChange });
+
+    const input = inputFor(root, "shadow.yScale");
+    input.value = "-0.5";
+    input.dispatchEvent(new Event("blur"));
+
+    expect(stage.shadow.yScale).toBe(-0.5);
+    expect(stage.shadow.xShear).toBe(0.25);
+    expect(stage.shadow.window).toEqual([1, 2, 3, 4]);
+    expect(stage.reflection.yScale).toBe(0.9);
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
+  it("undoes and redoes a reflection intensity", () => {
+    const root = document.createElement("div");
+    const stage = stageWithShadow();
+    const commands: Command[] = [];
+    renderCharacteristicsEditor(root, stage, {
+      onChange: (command) => commands.push(command),
+    });
+
+    const input = inputFor(root, "reflection.intensity");
+    input.value = "0";
+    input.dispatchEvent(new Event("blur"));
+    expect(stage.reflection.intensity).toBe(0);
+
+    commands[0].undo();
+    expect(stage.reflection.intensity).toBe(40);
+    expect(input.value).toBe("40");
+    commands[0].do();
+    expect(stage.reflection.intensity).toBe(0);
+  });
+
+  it("refuses an intensity out of 0 to 255 or not whole, and a fade height not whole", () => {
+    const root = document.createElement("div");
+    const stage = stageWithShadow();
+    const onChange = vi.fn();
+    renderCharacteristicsEditor(root, stage, { onChange });
+
+    for (const [field, value] of [
+      ["shadow.intensity", "256"],
+      ["shadow.intensity", "-1"],
+      ["shadow.intensity", "12.5"],
+      ["shadow.fadeEnd", "-10.5"],
+    ] as const) {
+      const input = inputFor(root, field);
+      input.value = value;
+      input.dispatchEvent(new Event("blur"));
+      expect(input.getAttribute("aria-invalid")).toBe("true");
+    }
+
+    expect(stage.shadow.intensity).toBe(96);
+    expect(stage.shadow.fadeEnd).toBe(-400);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("commits a colour as its three channels, and undo restores the old ones", () => {
+    const root = document.createElement("div");
+    const stage = stageWithShadow();
+    const commands: Command[] = [];
+    renderCharacteristicsEditor(root, stage, {
+      onChange: (command) => commands.push(command),
+    });
+
+    const picker = pickerFor(root, "shadow.color");
+    pickColor(picker, "#ff8001");
+
+    expect(stage.shadow.color).toEqual({ r: 255, g: 128, b: 1 });
+    expect(stage.reflection.color).toEqual({ r: 255, g: 128, b: 0 });
+    commands[0].undo();
+    expect(stage.shadow.color).toEqual({ r: 16, g: 32, b: 48 });
+    expect(picker.getAttribute("value")).toBe("#102030");
+  });
+
+  it("renders the shadow and reflection settings in French", async () => {
+    const i18n = await initAppI18n();
+    await i18n.changeLanguage("fr");
+    const root = document.createElement("div");
+
+    renderCharacteristicsEditor(root, stageWithShadow());
+
+    expect(labelText(root, "shadow.color")).toBe("Couleur de l'ombre");
+    expect(labelText(root, "shadow.intensity")).toBe("Intensité de l'ombre");
+    expect(labelText(root, "shadow.yScale")).toBe("Hauteur de l'ombre");
+    expect(labelText(root, "shadow.fadeBegin")).toBe(
+      "Hauteur de début du fondu de l'ombre",
+    );
+    expect(labelText(root, "shadow.fadeEnd")).toBe(
+      "Hauteur de fin du fondu de l'ombre",
+    );
+    expect(labelText(root, "reflection.intensity")).toBe("Intensité du reflet");
+    expect(
+      root.querySelector("#characteristics-editor-reflection\\.intensity-help")
+        ?.textContent,
+    ).toContain("0 désactive le reflet");
 
     await i18n.changeLanguage("en");
   });

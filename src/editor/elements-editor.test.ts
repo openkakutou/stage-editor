@@ -2,6 +2,10 @@ import { CommandStack } from "@openkakutou/web-ui-kit";
 import { describe, expect, it, vi } from "vitest";
 import { initAppI18n } from "../i18n/i18n.ts";
 import type { BGElement, SpriteGroup, StageData } from "../wasm/types.ts";
+import {
+  defaultReflection,
+  defaultShadow,
+} from "../wizard/new-stage-defaults.ts";
 import { renderElementsEditor } from "./elements-editor.ts";
 
 function element(overrides: Partial<BGElement> = {}): BGElement {
@@ -66,6 +70,8 @@ function stageWith(elements: BGElement[] | null): StageData {
       bottomScale: 0,
     },
     playerStartZ: { p1: 0, p2: 0, p3: 0, p4: 0, p5: 0, p6: 0, p7: 0, p8: 0 },
+    shadow: defaultShadow(),
+    reflection: defaultReflection(),
   };
 }
 

@@ -174,3 +174,17 @@ describe("a stage saved with a layer added in the editor", () => {
     });
   });
 });
+
+describe("a new stage saved as it is", () => {
+  it("has neither a [Shadow] nor a [Reflection] section, as it sets neither", async () => {
+    const stage = createBlankStage();
+    stage.bgDef.spriteFile = "a.sff";
+
+    const saved = await saveStage(new Uint8Array(), stage, testOptions);
+    if (!saved.ok) throw new Error(saved.error);
+    const text = new TextDecoder().decode(saved.bytes);
+
+    expect(text).not.toMatch(/\[Shadow\]/i);
+    expect(text).not.toMatch(/\[Reflection\]/i);
+  });
+});

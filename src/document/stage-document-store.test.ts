@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { StageData } from "../wasm/types.ts";
 import {
+  defaultReflection,
+  defaultShadow,
+} from "../wizard/new-stage-defaults.ts";
+import {
   getStageDocument,
   hasUnsavedStageChanges,
   markStageDocumentSaved,
@@ -47,6 +51,8 @@ function emptyStage(spriteFile = "stage0.sff"): StageData {
       bottomScale: 0,
     },
     playerStartZ: { p1: 0, p2: 0, p3: 0, p4: 0, p5: 0, p6: 0, p7: 0, p8: 0 },
+    shadow: defaultShadow(),
+    reflection: defaultReflection(),
   };
 }
 
