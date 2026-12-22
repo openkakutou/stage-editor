@@ -19,7 +19,7 @@ A minimal `.def` fixture lives in `src/wasm/testdata/sample.def`, shared with (c
 
 The stage folder input (`src/input/stage-file-input.test.ts`, `stage-file-input-view.test.ts`, and `main.test.ts`'s own store-integration cases) also runs against the real `stage.wasm` module the same way, ported verbatim from `stage-viewer-web`'s own equivalent tests — same fixture, same in-test `.sff` stand-ins (their content is never decoded by this item, so arbitrary bytes exercise name resolution and byte pass-through correctly). `main.test.ts` additionally exercises loading two different folders in sequence and asserts `stage-document-store.ts` holds only the second one — no merge, no leftover from the first.
 
-`src/wasm/sff-bridge.test.ts` runs the same way against the real `sff.wasm` module (`public/wasm/sff/`, fetched via `npm run wasm:download:sff`), using a real `.sff` fixture (`src/wasm/testdata/v1-basic.sff`, copied from `lifebar-editor`'s own testdata) with one known sprite (group 0, image 0) — the exact metadata this fixture decodes to was obtained by running the actual module once, not derived from the mapping code under test.
+`src/wasm/bridge.test.ts` also covers `loadSpriteSheet` against the same real `stage.wasm`, using a real `.sff` fixture (`src/wasm/testdata/v1-basic.sff`, copied from `lifebar-editor`'s own testdata) with one known sprite (group 0, image 0) — the exact metadata this fixture decodes to was obtained by running the actual module once, not derived from the mapping code under test. It also checks that an export answering `undefined` after an internal module error (`load`, `save`, `loadSpriteSheet`) becomes a typed error result, not a TypeError.
 
 ## Editor screens
 

@@ -1,14 +1,25 @@
 // Bridge to the `stage` WASM module: loads `wasm_exec.js`, instantiates
 // `stage.wasm`, and exposes typed wrappers around the global
-// `OpenKakutouStage.load`/`OpenKakutouStage.save` calls. This app is write
+// `OpenKakutouStage.load`/`OpenKakutouStage.save`/`OpenKakutouStage.loadSpriteSheet`
+// calls. This app is write
 // mode, unlike `stage-viewer-web`'s read-only bridge — `saveStage` is the
 // write-mode addition on top of the same loading strategy (injectable
 // fetch, `Function`-executed `wasm_exec.js`, unawaited `go.run`) that
 // bridge already established, itself mirroring
 // `character-viewer-web`'s `.vibe/decisions/002-wasm-bridge-loading-and-result-shape.md`.
 // See `stage`'s own `docs/wasm.md` for this module's JS contract
-// (`{ stage, error }` for load, `{ bytes, error }` for save).
-import type { SaveResult, StageData, StageResult } from "./types.ts";
+// (`{ stage, error }` for load, `{ bytes, error }` for save,
+// `{ spriteGroups, error }` for loadSpriteSheet).
+//
+// An export that hits an internal error can answer `null` instead of
+// its `{..., error}` object (stage backlog 042): every wrapper below turns
+// that into its usual typed error result rather than a TypeError.
+import type {
+  SaveResult,
+  SpriteGroup,
+  StageData,
+  StageResult,
+} from "./types.ts";
 
 const DEFAULT_WASM_EXEC_URL = "./wasm/wasm_exec.js";
 const DEFAULT_WASM_BINARY_URL = "./wasm/stage.wasm";
@@ -31,9 +42,25 @@ interface RawSaveResult {
   error: string | null;
 }
 
+/** The `{spriteGroups, error}` shape returned synchronously by `OpenKakutouStage.loadSpriteSheet`. */
+interface RawLoadSpriteSheetResult {
+  spriteGroups: string | null;
+  error: string | null;
+}
+
+// Every export may answer `null` after a recovered internal error.
 interface OpenKakutouStageGlobal {
-  load(defBytes: Uint8Array): RawLoadResult;
-  save(originalDefBytes: Uint8Array, editedStageJSON: string): RawSaveResult;
+  load(defBytes: Uint8Array): RawLoadResult | null;
+  save(
+    originalDefBytes: Uint8Array,
+    editedStageJSON: string,
+  ): RawSaveResult | null;
+  loadSpriteSheet(sffBytes: Uint8Array): RawLoadSpriteSheetResult | null;
+}
+
+/** The error text for an export that answered `null`. */
+function noResultError(exportName: string): string {
+  return `OpenKakutouStage.${exportName} returned nothing (internal error in the module)`;
 }
 
 export interface WasmBridgeOptions {
@@ -132,6 +159,9 @@ export async function loadStage(
 
   const raw = getOpenKakutouStage().load(defBytes);
 
+  if (raw === null) {
+    return { ok: false, error: noResultError("load") };
+  }
   if (raw.error !== null) {
     return { ok: false, error: raw.error };
   }
@@ -168,6 +198,9 @@ export async function saveStage(
     JSON.stringify(editedStage),
   );
 
+  if (raw === null) {
+    return { ok: false, error: noResultError("save") };
+  }
   if (raw.error !== null) {
     return { ok: false, error: raw.error };
   }
@@ -179,4 +212,42 @@ export async function saveStage(
   }
 
   return { ok: true, bytes: raw.bytes };
+}
+
+/** One sprite sheet's metadata, or a descriptive error instead of throwing. */
+export type SpriteSheetResult =
+  | { ok: true; spriteGroups: SpriteGroup[] }
+  | { ok: false; error: string };
+
+/**
+ * Lists the sprites of a sprite sheet (size, axis, palette index; never
+ * pixels) from raw `.sff` file bytes via the `stage` WASM module's
+ * `loadSpriteSheet`, returning a typed result instead of throwing on
+ * malformed input. The editor only needs it to check a BG element's sprite
+ * reference against the loaded sheet and to fill its sprite picker.
+ */
+export async function loadSpriteSheet(
+  sffBytes: Uint8Array,
+  options: WasmBridgeOptions = {},
+): Promise<SpriteSheetResult> {
+  await ensureGoRuntimeReady(options);
+
+  const raw = getOpenKakutouStage().loadSpriteSheet(sffBytes);
+
+  if (raw === null) {
+    return { ok: false, error: noResultError("loadSpriteSheet") };
+  }
+  if (raw.error !== null) {
+    return { ok: false, error: raw.error };
+  }
+  if (raw.spriteGroups === null) {
+    return {
+      ok: false,
+      error:
+        "OpenKakutouStage.loadSpriteSheet returned neither sprite groups nor an error",
+    };
+  }
+
+  const spriteGroups = JSON.parse(raw.spriteGroups) as SpriteGroup[];
+  return { ok: true, spriteGroups };
 }

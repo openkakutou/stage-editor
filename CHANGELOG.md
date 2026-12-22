@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Moved to the redesigned shared look (web-ui-kit 0.17, "Studio": dark by default, new colour tokens, 14 px text and 34 px controls).
 
+### Fixed
+
+- A stage's sprite sheet is read by the current `sff` library, with one module less to download.
+- An internal error of the `stage` module shows its message instead of stopping the action without one.
+
 ## [0.13.1] - 2026-10-07
 
 ### Fixed

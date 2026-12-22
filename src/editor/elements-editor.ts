@@ -52,10 +52,11 @@
 // many rows' displayed values at once.
 import type { Command } from "@openkakutou/web-ui-kit";
 import { t } from "../i18n/i18n.ts";
-import type { Sprite, SpriteGroup } from "../wasm/sff-types.ts";
 import type {
   BGElement,
   BGElementType,
+  Sprite,
+  SpriteGroup,
   SpriteRef,
   StageData,
 } from "../wasm/types.ts";

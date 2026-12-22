@@ -1,8 +1,7 @@
 import { CommandStack } from "@openkakutou/web-ui-kit";
 import { describe, expect, it, vi } from "vitest";
 import { initAppI18n } from "../i18n/i18n.ts";
-import type { SpriteGroup } from "../wasm/sff-types.ts";
-import type { BGElement, StageData } from "../wasm/types.ts";
+import type { BGElement, SpriteGroup, StageData } from "../wasm/types.ts";
 import { renderElementsEditor } from "./elements-editor.ts";
 
 function element(overrides: Partial<BGElement> = {}): BGElement {

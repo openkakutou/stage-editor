@@ -30,10 +30,8 @@ import {
 } from "./shortcuts/shortcut-label.ts";
 import { renderShortcutsPanelSection } from "./shortcuts/shortcuts-panel-section.ts";
 import { appVersion } from "./version.ts";
-import type { SffWasmBridgeOptions } from "./wasm/sff-bridge.ts";
-import { loadSpriteSheet } from "./wasm/sff-bridge.ts";
-import type { SpriteGroup } from "./wasm/sff-types.ts";
-import type { BGElement } from "./wasm/types.ts";
+import { loadSpriteSheet } from "./wasm/bridge.ts";
+import type { BGElement, SpriteGroup } from "./wasm/types.ts";
 import { renderNewStageWizard } from "./wizard/new-stage-wizard.ts";
 
 // The app's own brand name -- a proper noun, deliberately never translated,
@@ -42,10 +40,8 @@ import { renderNewStageWizard } from "./wizard/new-stage-wizard.ts";
 const APP_TITLE = "Stage Editor";
 
 export interface RenderAppOptions {
-  /** Forwarded to the file input's WASM bridge; injectable for testing. */
+  /** Forwarded to the file input's and the sprite sheet's WASM bridge calls; injectable for testing. */
   bridgeOptions?: StageFolderInputOptions["bridgeOptions"];
-  /** Forwarded to the `sff` WASM bridge (sprite reference validation); injectable for testing. */
-  sffBridgeOptions?: SffWasmBridgeOptions;
 }
 
 /**
@@ -189,7 +185,7 @@ export function renderApp(
   /**
    * Wires a stage document (from a real file load, or freshly built by the
    * New Stage Wizard) into the document store and the editor screens.
-   * `spriteSheetBytes: null` skips the `sff` decode entirely — the wizard
+   * `spriteSheetBytes: null` skips listing the sprite sheet entirely — the wizard
    * path has no real sprite sheet to decode, so every BG element reference
    * simply reads as unverifiable rather than the editor waiting on a
    * decode that will never resolve. `focusCharacteristics` moves focus into
@@ -296,7 +292,7 @@ export function renderApp(
     rerenderElements();
 
     if (spriteSheetBytes !== null) {
-      loadSpriteSheet(spriteSheetBytes, options.sffBridgeOptions)
+      loadSpriteSheet(spriteSheetBytes, options.bridgeOptions)
         .then((sheetResult) => {
           spriteGroups = sheetResult.ok ? sheetResult.spriteGroups : [];
         })

@@ -1,7 +1,12 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
-import { loadStage, resetWasmBridgeForTests, saveStage } from "./bridge.ts";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  loadSpriteSheet,
+  loadStage,
+  resetWasmBridgeForTests,
+  saveStage,
+} from "./bridge.ts";
 import type { WasmBridgeOptions } from "./bridge.ts";
 
 // The real WASM assets (public/wasm/, gitignored) are fetched via
@@ -31,6 +36,25 @@ function fixture(name: string): Uint8Array {
 }
 
 const defBytes = fixture("sample.def");
+const sffBytes = fixture("v1-basic.sff");
+
+// Wrapped in `new Uint8Array(...)`: under Vitest's jsdom environment,
+// TextEncoder is a Node-realm polyfill, so its output otherwise fails
+// jsdom-realm `instanceof Uint8Array` checks (including the WASM module's
+// own argument validation) despite being a genuine byte buffer.
+function textBytes(text: string): Uint8Array {
+  return new Uint8Array(new TextEncoder().encode(text));
+}
+
+/** Makes one export of the loaded module answer `null`, as Go does after a recovered panic. */
+function makeExportReturnNothing(name: string): void {
+  const module = (
+    globalThis as unknown as {
+      OpenKakutouStage: Record<string, (...args: unknown[]) => unknown>;
+    }
+  ).OpenKakutouStage;
+  vi.spyOn(module, name).mockReturnValue(null);
+}
 
 beforeEach(() => {
   resetWasmBridgeForTests();
@@ -200,5 +224,75 @@ describe("saveStage", () => {
 
     const okResult = await saveStage(defBytes, loaded.stage, testOptions);
     expect(okResult.ok).toBe(true);
+  });
+});
+
+describe("loadSpriteSheet", () => {
+  it("returns typed sprite groups with each sprite's size and axis for a valid sheet", async () => {
+    const result = await loadSpriteSheet(sffBytes, testOptions);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error("expected ok result");
+    expect(result.spriteGroups).toEqual([
+      {
+        index: 0,
+        sprites: [
+          {
+            group: 0,
+            image: 0,
+            width: 57,
+            height: 103,
+            axisX: 25,
+            axisY: 99,
+            palette: 0,
+          },
+        ],
+      },
+    ]);
+  });
+
+  it("returns a typed error instead of throwing when the bytes are malformed", async () => {
+    const result = await loadSpriteSheet(
+      textBytes("this is not a valid .sff file"),
+      testOptions,
+    );
+
+    expect(result.ok).toBe(false);
+    if (result.ok) throw new Error("expected an error result");
+    expect(result.error.length).toBeGreaterThan(0);
+  });
+});
+
+describe("a module export that answers null after an internal error", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("makes loadStage return a typed error", async () => {
+    await loadStage(defBytes, testOptions);
+    makeExportReturnNothing("load");
+
+    const result = await loadStage(defBytes, testOptions);
+
+    expect(result.ok).toBe(false);
+  });
+
+  it("makes saveStage return a typed error", async () => {
+    const loaded = await loadStage(defBytes, testOptions);
+    if (!loaded.ok) throw new Error("expected ok result");
+    makeExportReturnNothing("save");
+
+    const result = await saveStage(defBytes, loaded.stage, testOptions);
+
+    expect(result.ok).toBe(false);
+  });
+
+  it("makes loadSpriteSheet return a typed error", async () => {
+    await loadStage(defBytes, testOptions);
+    makeExportReturnNothing("loadSpriteSheet");
+
+    const result = await loadSpriteSheet(sffBytes, testOptions);
+
+    expect(result.ok).toBe(false);
   });
 });

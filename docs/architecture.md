@@ -30,13 +30,10 @@ flowchart LR
     shortcuts -.->|"ShortcutManager,\n<wuik-shortcuts-panel>"| wuikKit["@openkakutou/web-ui-kit"]
     i18n -.->|"initI18n, t,\nonLocaleChange,\n<wuik-locale-switcher>"| wuikKit
     wasm -.->|fetch + WebAssembly.instantiate| module["stage.wasm\n(public/wasm/, gitignored)"]
-    editor -.->|fetch + WebAssembly.instantiate| sffModule["sff.wasm\n(public/wasm/sff/, gitignored)"]
     editor -.->|dynamic import, only once a 3D\nmodel is actually assigned| three["three (npm)"]
-    scripts["scripts\n(scripts/download-wasm.mjs,\ndownload-sff-wasm.mjs)"] -.->|fetches at dev-setup time| module
-    scripts -.-> sffModule
+    scripts["scripts\n(scripts/download-wasm.mjs)"] -.->|fetches at dev-setup time| module
 
     style module stroke-dasharray: 5 5
-    style sffModule stroke-dasharray: 5 5
     style three stroke-dasharray: 5 5
     style wuikKit stroke-dasharray: 5 5
 ```
@@ -116,16 +113,10 @@ flowchart LR
   TypeScript mirror of the module's JSON contract (`StageData` and its
   nested shapes, plus `StageResult`/`SaveResult`) — pure data types, no
   parsing logic.
-- **`scripts`** (`scripts/download-wasm.mjs`, `download-sff-wasm.mjs`) —
-  dev-only tooling, not part of the shipped app bundle. The first fetches a
-  pinned `stage` release's `stage.wasm` + `wasm_exec.js` into `public/wasm/`;
-  the second, a separate script (not a shared parameterized one — each
-  downloads a different producer repo's release), fetches a pinned `sff`
-  release's own `sff.wasm` + `wasm_exec.js` into `public/wasm/sff/` — a
-  distinct subdirectory, so the two `wasm_exec.js` files (each only
-  guaranteed compatible with the Go toolchain version that built the
-  `.wasm` binary shipped next to it) never collide. Neither needs a Go
-  toolchain or a sibling checkout of either repo.
+- **`scripts`** (`scripts/download-wasm.mjs`) — dev-only tooling, not part
+  of the shipped app bundle. It fetches a pinned `stage` release's
+  `stage.wasm` + `wasm_exec.js` into `public/wasm/`, with no Go toolchain
+  or sibling checkout of `stage` needed.
 - **`i18n`** (`src/i18n/`) — this app's localization setup (backlog item
   010): wires the shared `@openkakutou/web-ui-kit` i18next integration
   layer under this app's own namespace (`stage-editor`) and its own
@@ -239,20 +230,17 @@ and under the test suite's jsdom environment — the same loading strategy
 4. `app` stores it in `document` (fully replacing whatever was loaded)
    and renders `editor`'s screens against it exactly as it would for a
    loaded stage — with `spriteGroups` set to an empty list immediately
-   rather than fetched via `sff`, since there is no real sheet to decode.
+   rather than listed from a sheet, since there is no real sheet to decode.
    Focus moves into the characteristics editor's name field, the wizard's
    only positive confirmation that creation landed.
 
 ## Sprite reference validation
 
-`stage`'s own WASM module (`wasm/bridge.ts`) has no sprite-metadata surface
-at all — only `load`/`save` on the `Stage` data model. To flag a BG
-element's sprite reference that doesn't exist in the loaded sheet,
-`elements-editor.ts` bridges `sff`'s own separate WASM module directly
-(`wasm/sff-bridge.ts`, `OpenKakutouSff.load`) — metadata only, no pixel
-decode, since only enumeration is needed to validate a reference. See
-`.vibe/decisions/001-sff-wasm-bridged-directly-for-sprite-reference-validation.md`
-for why this doesn't wait on `stage`'s own WASM growing that capability.
+To flag a BG element's sprite reference that doesn't exist in the loaded
+sheet, `main.ts` lists the sheet's sprites through `loadSpriteSheet`
+(`wasm/bridge.ts`, the `stage` module's `OpenKakutouStage.loadSpriteSheet`)
+— metadata only, no pixel decode, since only enumeration is needed to
+validate a reference and to fill the sprite picker.
 Called once per loaded stage, right after `app` stores it — rendered first
 with `spriteGroups: null` (every reference reads as "loading"), then again
 once the sheet's metadata resolves (or, on a decode failure, with an empty
