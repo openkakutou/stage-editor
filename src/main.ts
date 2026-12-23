@@ -20,6 +20,11 @@ import { renderElementsEditor } from "./editor/elements-editor.ts";
 import { renderLayerPanel } from "./editor/layer-panel.ts";
 import type { LayerPanelHandle } from "./editor/layer-panel.ts";
 import { renderModelEditor } from "./editor/model-editor.ts";
+import type { ModelPreviewOptions } from "./editor/model-preview.ts";
+import {
+  type ModelSession,
+  createModelSession,
+} from "./editor/model-session.ts";
 import type { SaveExportHandle } from "./editor/save-export.ts";
 import { renderSaveExport } from "./editor/save-export.ts";
 import { renderUndoRedoControls } from "./editor/undo-redo-controls.ts";
@@ -62,6 +67,8 @@ const APP_TITLE = "Stage Editor";
 export interface RenderAppOptions {
   /** Forwarded to the file input's and the sprite sheet's WASM bridge calls; injectable for testing. */
   bridgeOptions?: StageFolderInputOptions["bridgeOptions"];
+  /** Forwarded to the 3D model's renderer and loaders; injectable for testing. */
+  modelPreviewOptions?: ModelPreviewOptions;
 }
 
 /**
@@ -138,6 +145,8 @@ export function renderApp(
   // (called by the undo/redo controls as soon as they exist, so declared first).
   let previewHandle: StagePreviewHandle | undefined;
   let layerPanelHandle: LayerPanelHandle | undefined;
+  /** The open stage's 3D model and its one renderer: drawn in the middle, edited in the 3D tab, freed when another stage is opened. */
+  let modelSession: ModelSession | undefined;
   let visibility: LayerVisibility = INITIAL_VISIBILITY;
   /** The selected elements, by reference; the layer list changes it, the fields editor reads it. */
   let selectedElements = new Set<BGElement>();
@@ -322,14 +331,12 @@ export function renderApp(
     const indices = selectedIndices(elements);
     layerPanelHandle?.setElements(elements);
     layerPanelHandle?.setSelection(indices);
-    previewHandle?.setSelected(
-      indices.length === 1 ? (indices[0] ?? null) : null,
-    );
+    previewHandle?.setSelected(indices);
     previewHandle?.refresh();
   }
 
-  /** One committed field's undo/redo Command, pushed by the characteristics editor -- hoisted so both the initial mount and a locale-triggered re-render use the exact same callback. */
-  function handleCharacteristicsChange(command: Command): void {
+  /** One committed edit's undo/redo Command, pushed by the characteristics or the 3D editor -- hoisted so both the initial mount and a locale-triggered re-render use the exact same callback. */
+  function handleEditCommand(command: Command): void {
     commandStack.push(command);
     undoRedoControls.refresh();
   }
@@ -363,10 +370,20 @@ export function renderApp(
     visibility = INITIAL_VISIBILITY;
     selectedElements = new Set<BGElement>();
     renderCharacteristicsEditor(characteristicsContainer, doc.stage, {
-      onChange: handleCharacteristicsChange,
+      onChange: handleEditCommand,
     });
-    renderModelEditor(modelEditorContainer, doc.stage, {
-      onChange: documentChanged,
+    // The previous stage's renderer is freed before the new one is made.
+    modelSession?.dispose();
+    modelSession = createModelSession(
+      doc.stage,
+      {
+        modelBytes: doc.modelBytes,
+        environmentBytes: doc.environmentBytes,
+      },
+      { previewOptions: options.modelPreviewOptions },
+    );
+    renderModelEditor(modelEditorContainer, doc.stage, modelSession, {
+      onChange: handleEditCommand,
     });
     unbindSaveExportLabel?.();
     unsubscribeSaveExportLocale?.();
@@ -406,9 +423,7 @@ export function renderApp(
           onSelectionChange: () => {
             const indices = selectedIndices(doc.stage.elements ?? []);
             layerPanelHandle?.setSelection(indices);
-            previewHandle?.setSelected(
-              indices.length === 1 ? (indices[0] ?? null) : null,
-            );
+            previewHandle?.setSelected(indices);
           },
           onChange: (command) => {
             commandStack.push(command);
@@ -422,9 +437,7 @@ export function renderApp(
     selectionChanged = () => {
       const indices = selectedIndices(doc.stage.elements ?? []);
       layerPanelHandle?.setSelection(indices);
-      previewHandle?.setSelected(
-        indices.length === 1 ? (indices[0] ?? null) : null,
-      );
+      previewHandle?.setSelected(indices);
       rerenderElements?.();
     };
 
@@ -435,6 +448,7 @@ export function renderApp(
       spriteSheetBytes,
       {
         bridgeOptions: options.bridgeOptions,
+        model: modelSession,
         onOpenModelSection: openModelSection,
         onSelect: (index) => {
           selectedElements.clear();
@@ -756,11 +770,13 @@ export function renderApp(
     const loadedStage = getStageDocument()?.stage;
     if (loadedStage) {
       renderCharacteristicsEditor(characteristicsContainer, loadedStage, {
-        onChange: handleCharacteristicsChange,
+        onChange: handleEditCommand,
       });
-      renderModelEditor(modelEditorContainer, loadedStage, {
-        onChange: documentChanged,
-      });
+      if (modelSession) {
+        renderModelEditor(modelEditorContainer, loadedStage, modelSession, {
+          onChange: handleEditCommand,
+        });
+      }
       rerenderElements?.();
     }
     refreshWizard();

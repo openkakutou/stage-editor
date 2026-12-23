@@ -252,10 +252,26 @@ describe("renderStagePreview", () => {
     );
     await preview.idle();
 
-    preview.setSelected(0);
+    preview.setSelected([0]);
     await preview.idle();
 
-    expect(drawComposition.mock.calls.at(-1)?.[2]).toBe(0);
+    expect(drawComposition.mock.calls.at(-1)?.[2]).toEqual([0]);
+  });
+
+  it("outlines every selected element, not one", async () => {
+    const { options, drawComposition } = fakes();
+    const root = document.createElement("div");
+    const preview = renderStagePreview(
+      root,
+      stage([element(), element({ name: "floor" }), element({ name: "wall" })]),
+      new Uint8Array(1),
+      options,
+    );
+    await preview.idle();
+
+    preview.setSelected([0, 2]);
+
+    expect(drawComposition.mock.calls.at(-1)?.[2]).toEqual([0, 2]);
   });
 
   it("reports the element under a click on the stage", async () => {
@@ -281,7 +297,9 @@ describe("renderStagePreview", () => {
         height: canvas.height,
       }) as DOMRect;
 
-    canvas.dispatchEvent(new MouseEvent("click", { clientX: 8, clientY: 4 }));
+    canvas.dispatchEvent(
+      new MouseEvent("click", { clientX: 8, clientY: 4, bubbles: true }),
+    );
 
     expect(onSelect).toHaveBeenCalledWith(0);
   });
@@ -378,5 +396,230 @@ describe("renderStagePreview", () => {
       root.querySelector<HTMLElement>('[data-action="open-model-section"]')
         ?.hidden,
     ).toBe(true);
+  });
+});
+
+function modelLayer(modelBytes: Uint8Array | null) {
+  const element = document.createElement("div");
+  element.className = "stage-preview__model";
+  return { element, modelBytes };
+}
+
+describe("renderStagePreview — the 3D model of a 3D stage (backlog item 019)", () => {
+  function modelStage(elements: BGElement[]): StageData {
+    const data = stage(elements);
+    data.bgDef.modelFile = "city.glb";
+    return data;
+  }
+
+  it("puts the model's layer in the box behind the canvas, and paints the 2D layers over it without a backdrop", async () => {
+    const { options, drawComposition } = fakes();
+    const root = document.createElement("div");
+    const model = modelLayer(new Uint8Array([1]));
+
+    const preview = renderStagePreview(
+      root,
+      modelStage([element()]),
+      new Uint8Array(1),
+      { ...options, model },
+    );
+    await preview.idle();
+
+    const canvas = root.querySelector("canvas") as HTMLCanvasElement;
+    expect(model.element.parentElement).toBe(canvas.parentElement);
+    expect(
+      model.element.compareDocumentPosition(canvas) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(model.element.hidden).toBe(false);
+    expect(drawComposition.mock.calls.at(-1)?.[3]).toBe(true);
+  });
+
+  it("shows the model alone, with no note, for a 3D stage with no 2D layer", () => {
+    const { options } = fakes();
+    const root = document.createElement("div");
+    const model = modelLayer(new Uint8Array([1]));
+
+    renderStagePreview(root, modelStage([]), new Uint8Array(1), {
+      ...options,
+      model,
+      onOpenModelSection: vi.fn(),
+    });
+
+    const stack = model.element.parentElement as HTMLElement;
+    expect(stack.hidden).toBe(false);
+    expect(model.element.hidden).toBe(false);
+    expect(root.querySelector<HTMLElement>("canvas")?.hidden).toBe(true);
+    expect(
+      root.querySelector<HTMLElement>(".stage-preview__empty")?.hidden,
+    ).toBe(true);
+  });
+
+  it("keeps the model when the 2D layers draw nothing", async () => {
+    const { options } = fakes();
+    options.drawStage = vi.fn(async () => ({
+      ok: true as const,
+      layers: [] as DrawnLayer[],
+    }));
+    const root = document.createElement("div");
+    const model = modelLayer(new Uint8Array([1]));
+
+    const preview = renderStagePreview(
+      root,
+      modelStage([element()]),
+      new Uint8Array(1),
+      { ...options, model },
+    );
+    await preview.idle();
+
+    expect(model.element.hidden).toBe(false);
+    expect(
+      root.querySelector<HTMLElement>(".stage-preview__empty")?.hidden,
+    ).toBe(true);
+  });
+
+  it("asks for the model file in the 3D section when the folder did not have it and no 2D layer can be drawn", () => {
+    const { options } = fakes();
+    const root = document.createElement("div");
+    const model = modelLayer(null);
+    const openModelSection = vi.fn();
+
+    renderStagePreview(root, modelStage([]), new Uint8Array(1), {
+      ...options,
+      model,
+      onOpenModelSection: openModelSection,
+    });
+
+    expect(model.element.parentElement?.hidden).toBe(true);
+    expect(root.querySelector(".stage-preview__empty")?.textContent).toMatch(
+      /select.*3D section/i,
+    );
+    root
+      .querySelector<HTMLElement>('[data-action="open-model-section"]')
+      ?.click();
+    expect(openModelSection).toHaveBeenCalledTimes(1);
+  });
+
+  it("places the 2D layers of a 3D stage on the origin, as the viewer does, and an ordinary stage on its own camera", async () => {
+    const withModel = fakes();
+    const model = modelLayer(new Uint8Array([1]));
+    const first = renderStagePreview(
+      document.createElement("div"),
+      modelStage([element()]),
+      new Uint8Array(1),
+      { ...withModel.options, model },
+    );
+    await first.idle();
+    const without = fakes();
+    const ordinary = stage([element()]);
+    ordinary.bgDef.zoomOut = 0.5;
+    ordinary.bgDef.startZoom = 0.75;
+    ordinary.bgDef.zoomIn = 2;
+    ordinary.cameraBounds = { left: -200, right: 200, high: 0, low: 0 };
+    const second = renderStagePreview(
+      document.createElement("div"),
+      ordinary,
+      new Uint8Array(1),
+      without.options,
+    );
+    await second.idle();
+
+    const modelCamera = (
+      withModel.options.drawStage as ReturnType<typeof vi.fn>
+    ).mock.calls[0]?.[2];
+    const ordinaryCamera = (
+      without.options.drawStage as ReturnType<typeof vi.fn>
+    ).mock.calls[0]?.[2];
+    expect(modelCamera).toEqual({ x: 0, y: 0, zoom: 1 });
+    expect(ordinaryCamera).not.toEqual({ x: 0, y: 0, zoom: 1 });
+  });
+
+  it("follows a model given or taken away in the 3D section on the next refresh", async () => {
+    const { options, drawComposition } = fakes();
+    const root = document.createElement("div");
+    const model = { ...modelLayer(null) } as {
+      element: HTMLElement;
+      modelBytes: Uint8Array | null;
+    };
+    const preview = renderStagePreview(
+      root,
+      modelStage([element()]),
+      new Uint8Array(1),
+      { ...options, model },
+    );
+    await preview.idle();
+    expect(model.element.hidden).toBe(true);
+    expect(drawComposition.mock.calls.at(-1)?.[3]).toBe(false);
+
+    model.modelBytes = new Uint8Array([1]);
+    preview.refresh();
+    await preview.idle();
+    expect(model.element.hidden).toBe(false);
+    expect(drawComposition.mock.calls.at(-1)?.[3]).toBe(true);
+
+    model.modelBytes = null;
+    preview.refresh();
+    await preview.idle();
+    expect(model.element.hidden).toBe(true);
+    expect(drawComposition.mock.calls.at(-1)?.[3]).toBe(false);
+  });
+
+  it("selects the element under a click that lands on the model's layer, so the canvas need not catch the pointer", async () => {
+    const { options } = fakes();
+    const onSelect = vi.fn();
+    const root = document.createElement("div");
+    const model = modelLayer(new Uint8Array([1]));
+    const preview = renderStagePreview(
+      root,
+      modelStage([element()]),
+      new Uint8Array(1),
+      { ...options, model, onSelect },
+    );
+    await preview.idle();
+    const canvas = root.querySelector("canvas") as HTMLCanvasElement;
+    canvas.getBoundingClientRect = () =>
+      ({
+        left: 0,
+        top: 0,
+        width: canvas.width,
+        height: canvas.height,
+      }) as DOMRect;
+
+    model.element.dispatchEvent(
+      new MouseEvent("click", { clientX: 8, clientY: 4, bubbles: true }),
+    );
+
+    expect(onSelect).toHaveBeenCalledWith(0);
+  });
+
+  it("does not select on the click that ends a drag of the model", async () => {
+    const { options } = fakes();
+    const onSelect = vi.fn();
+    const root = document.createElement("div");
+    const model = modelLayer(new Uint8Array([1]));
+    const preview = renderStagePreview(
+      root,
+      modelStage([element()]),
+      new Uint8Array(1),
+      { ...options, model, onSelect },
+    );
+    await preview.idle();
+    const canvas = root.querySelector("canvas") as HTMLCanvasElement;
+    canvas.getBoundingClientRect = () =>
+      ({
+        left: 0,
+        top: 0,
+        width: canvas.width,
+        height: canvas.height,
+      }) as DOMRect;
+
+    model.element.dispatchEvent(
+      new MouseEvent("pointerdown", { clientX: 8, clientY: 4, bubbles: true }),
+    );
+    model.element.dispatchEvent(
+      new MouseEvent("click", { clientX: 60, clientY: 40, bubbles: true }),
+    );
+
+    expect(onSelect).not.toHaveBeenCalled();
   });
 });

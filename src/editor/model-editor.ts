@@ -1,182 +1,146 @@
 // 3D Model And Stage Settings editor (backlog item 006): assign/remove a
 // stage's 3D model and `.hdr` lighting file, edit its placement/scale, the
 // 3D camera and perspective-scaling settings, and each player's starting
-// depth — with a live 3D preview. See .vibe/decisions/004 for the full
-// design reasoning behind every choice below.
+// depth. See .vibe/decisions/004 for the design reasoning behind most of the
+// choices below.
 //
-// Session-only asset state (the model/`.hdr` bytes actually picked, and the
-// live preview handle) is kept in a module-level `WeakMap<root, session>`,
-// the same "state across repeated calls on the same root, no separate
-// stable-id bookkeeping" idiom `model-preview.ts`'s own `stopByRoot` already
-// uses — this screen's own DOM is rebuilt on every structural change
-// (assign/replace/remove a file), but the live preview's own mounted
-// `<wuik-viewport-3d>`/renderer must survive that rebuild untouched, so its
-// container element is created once per document and re-parented into the
-// freshly built tree rather than recreated (see `remountPreview`/`rerender`
-// below). A plain field's own commit (Offset/Scale/Camera Near/Far/fov)
-// never rebuilds this screen's DOM at all — it pushes straight into the
-// already-mounted preview's own update handle (decision 004, point 1).
+// Since backlog item 019 this screen holds the fields only: the model is
+// drawn in the middle of the editor, by the stage preview, from the
+// `ModelSession` this screen is given (it owns the model and lighting bytes
+// and the one renderer). Here a commit changes the stage and tells the
+// session, which moves the drawn model at once; a plain field's commit never
+// rebuilds this screen's DOM nor the renderer (decision 004, point 1).
 //
-// Per decision 004: the model/`.hdr` reference must be (re-)selected every
-// session to preview/edit it (point 2); removing a file clears only its own
-// reference, never the placement/scale fields (point 3); Offset/Scale/
-// Environment Intensity are hidden entirely until a model is assigned,
-// while Camera/Scaling/PlayerStartZ stay visible regardless (point 3);
-// YShift is edited but never applied to the preview (point 6); Scaling and
-// PlayerStartZ never trigger a preview update (point 7).
+// Every commit is one undoable step on the shared history (`onChange` gets
+// its `Command`): a field's, or the assignment or removal of a file. Undo
+// and redo put back the stage, the session and the fields shown. A step is
+// applied before it is handed to `onChange`, and again by the history's own
+// `do()`: both are written to be a no-op for a state already in effect.
+//
+// Per decision 004: Offset/Scale/Environment Intensity are hidden entirely
+// until a model is assigned, while Camera/Scaling/PlayerStartZ stay visible
+// regardless (point 3); removing a file clears only its own reference, never
+// the placement/scale fields (point 3); YShift is edited but never applied to
+// the preview (point 6); Scaling and PlayerStartZ never trigger a preview
+// update (point 7). Point 2 (the files re-selected every session) no longer
+// holds for a stage opened from a folder: the folder's own files are read
+// (decision 015).
+import type { Command } from "@openkakutou/web-ui-kit";
 import { t } from "../i18n/i18n.ts";
 import { readFileAsBytes as defaultReadFileBytes } from "../input/stage-file-input.ts";
 import type { BGdef, PlayerStartZ, Scaling, StageData } from "../wasm/types.ts";
-import {
-  type CameraParams,
-  resolveCameraParams,
-  resolveModelTransform,
-} from "./model-camera.ts";
-import {
-  type ModelPreviewHandle,
-  type ModelPreviewOptions,
-  renderModelPreview as defaultRenderModelPreview,
-} from "./model-preview.ts";
+import { fieldCommand } from "./field-command.ts";
+import type { ModelSession } from "./model-session.ts";
 
 export interface ModelEditorOptions {
-  /** Called after any committed edit — assign/replace/remove a file, or a field change. */
-  onChange?: () => void;
+  /** Called with the undo/redo step of every committed edit — assign/replace/remove a file, or a field change — after it was applied. */
+  onChange?: (command: Command) => void;
   /** Reads a picked File's bytes. Defaults to the shared file-input reader; injectable for testing. */
   readFileBytes?: (file: File) => Promise<Uint8Array>;
-  /** Forwarded to `renderModelPreview`'s own loader/renderer options; injectable for testing. */
-  previewOptions?: ModelPreviewOptions;
-  /** Mounts the live 3D preview. Defaults to the real `renderModelPreview`; injectable for testing so this module's own tests never touch three.js. */
-  renderPreview?: (
-    root: HTMLElement,
-    input: {
-      modelBytes: Uint8Array;
-      environmentBytes: Uint8Array | null;
-    } | null,
-    transform: ReturnType<typeof resolveModelTransform>,
-    camera: CameraParams,
-    options?: ModelPreviewOptions,
-  ) => ModelPreviewHandle;
 }
-
-interface ModelEditorSession {
-  /** Identifies which document this session's asset state belongs to — a different `stage` reference means a new document was loaded onto the same root, and the previous session must be discarded (see `renderModelEditor`). */
-  stage: StageData;
-  modelBytes: Uint8Array | null;
-  environmentBytes: Uint8Array | null;
-  previewHandle: ModelPreviewHandle;
-  /** Created once per document, re-parented (never recreated) into the rebuilt tree on every structural rerender, so the live preview's own mounted content is never torn down by an unrelated field's edit. */
-  previewContainer: HTMLElement;
-}
-
-const sessionByRoot = new WeakMap<HTMLElement, ModelEditorSession>();
 
 export function renderModelEditor(
   root: HTMLElement,
   stage: StageData,
+  session: ModelSession,
   options: ModelEditorOptions = {},
 ): void {
   const onChange = options.onChange ?? (() => {});
   const readFileBytes = options.readFileBytes ?? defaultReadFileBytes;
-  const renderPreview = options.renderPreview ?? defaultRenderModelPreview;
-
-  let session = sessionByRoot.get(root);
-  if (!session || session.stage !== stage) {
-    // A different (or first) document on this root: tear down any previous
-    // document's live preview before starting a fresh session.
-    if (session) {
-      renderPreview(
-        session.previewContainer,
-        null,
-        resolveModelTransform(stage.model),
-        resolveCameraParams(stage.bgDef),
-        options.previewOptions,
-      );
-    }
-    const previewContainer = document.createElement("div");
-    previewContainer.className = "model-editor__preview";
-    session = {
-      stage,
-      modelBytes: null,
-      environmentBytes: null,
-      previewHandle: renderPreview(
-        previewContainer,
-        null,
-        resolveModelTransform(stage.model),
-        resolveCameraParams(stage.bgDef),
-        options.previewOptions,
-      ),
-      previewContainer,
-    };
-    sessionByRoot.set(root, session);
-  }
-  const activeSession = session;
 
   function rerender(): void {
-    renderModelEditor(root, stage, options);
+    renderModelEditor(root, stage, session, options);
   }
 
-  function remountPreview(): void {
-    const input =
-      activeSession.modelBytes !== null
-        ? {
-            modelBytes: activeSession.modelBytes,
-            environmentBytes: activeSession.environmentBytes,
-          }
-        : null;
-    activeSession.previewHandle = renderPreview(
-      activeSession.previewContainer,
-      input,
-      resolveModelTransform(stage.model),
-      resolveCameraParams(stage.bgDef),
-      options.previewOptions,
-    );
-  }
+  const callbacks: PanelCallbacks = {
+    session,
+    onChange,
+    readFileBytes,
+    rerender,
+    isShown: (element) => root.contains(element),
+  };
 
   root.replaceChildren();
   const container = document.createElement("div");
   container.className = "model-editor";
 
-  container.appendChild(
-    buildModelPanel(stage, activeSession, {
-      onChange,
-      readFileBytes,
-      remountPreview,
-      rerender,
-    }),
-  );
-  container.appendChild(
-    buildEnvironmentPanel(stage, activeSession, {
-      onChange,
-      readFileBytes,
-      remountPreview,
-      rerender,
-    }),
-  );
-  container.appendChild(buildCameraPanel(stage.bgDef, activeSession, onChange));
-  container.appendChild(buildScalingPanel(stage.scaling, onChange));
-  container.appendChild(buildPlayerStartZPanel(stage.playerStartZ, onChange));
-  container.appendChild(activeSession.previewContainer);
+  container.appendChild(buildModelPanel(stage, callbacks));
+  container.appendChild(buildEnvironmentPanel(stage, callbacks));
+  container.appendChild(buildCameraPanel(stage.bgDef, callbacks));
+  container.appendChild(buildScalingPanel(stage.scaling, callbacks));
+  container.appendChild(buildPlayerStartZPanel(stage.playerStartZ, callbacks));
 
   root.appendChild(container);
 }
 
-interface AssetPanelCallbacks {
-  onChange: () => void;
+interface PanelCallbacks {
+  session: ModelSession;
+  onChange: (command: Command) => void;
   readFileBytes: (file: File) => Promise<Uint8Array>;
-  remountPreview: () => void;
+  /** Builds the screen again: the fields shown follow what the stage and the session hold. */
   rerender: () => void;
+  /** Whether `element` is still part of the screen (it is not once a rebuild replaced it). */
+  isShown: (element: HTMLElement) => boolean;
+}
+
+/** One file of the stage (the model, or its lighting): the name the `.def` holds and the bytes drawn. */
+interface AssetState {
+  name: string;
+  bytes: Uint8Array | null;
+}
+
+/**
+ * The step that puts an asset in `after` from `before`: both set the stage's
+ * name and the session's bytes, then rebuild the screen. A state already in
+ * effect is left alone, so the history's `do()` right after the commit does
+ * not draw the model a second time.
+ */
+function assetCommand(options: {
+  before: AssetState;
+  after: AssetState;
+  read: () => AssetState;
+  write: (state: AssetState) => void;
+  rerender: () => void;
+}): { apply: (state: AssetState) => void; command: Command } {
+  function apply(state: AssetState): void {
+    const current = options.read();
+    if (current.name === state.name && current.bytes === state.bytes) return;
+    options.write(state);
+    options.rerender();
+  }
+  const command = fieldCommand({
+    oldValue: options.before,
+    newValue: options.after,
+    apply,
+  });
+  return { apply, command };
 }
 
 function buildModelPanel(
   stage: StageData,
-  session: ModelEditorSession,
-  callbacks: AssetPanelCallbacks,
+  callbacks: PanelCallbacks,
 ): HTMLElement {
+  const { session } = callbacks;
   const panel = document.createElement("wuik-panel");
   panel.className = "model-editor__panel model-editor__model";
   const title = document.createElement("h2");
   title.textContent = t("model.modelPlacementHeading", "3D Model Placement");
   panel.appendChild(title);
+
+  function changeModel(after: AssetState): void {
+    const { apply, command } = assetCommand({
+      before: { name: stage.bgDef.modelFile, bytes: session.modelBytes },
+      after,
+      read: () => ({ name: stage.bgDef.modelFile, bytes: session.modelBytes }),
+      write: (state) => {
+        stage.bgDef.modelFile = state.name;
+        session.setModelBytes(state.bytes);
+      },
+      rerender: callbacks.rerender,
+    });
+    apply(after);
+    callbacks.onChange(command);
+  }
 
   panel.appendChild(
     buildAssetField({
@@ -184,22 +148,12 @@ function buildModelPanel(
       kind: "model",
       accept: ".gltf,.glb",
       referencedName: stage.bgDef.modelFile,
-      loadedThisSession: session.modelBytes !== null,
+      loaded: session.modelBytes !== null,
       onAssign: async (file) => {
         const bytes = await callbacks.readFileBytes(file);
-        stage.bgDef.modelFile = file.name;
-        session.modelBytes = bytes;
-        callbacks.remountPreview();
-        callbacks.onChange();
-        callbacks.rerender();
+        changeModel({ name: file.name, bytes });
       },
-      onRemove: () => {
-        stage.bgDef.modelFile = "";
-        session.modelBytes = null;
-        callbacks.remountPreview();
-        callbacks.onChange();
-        callbacks.rerender();
-      },
+      onRemove: () => changeModel({ name: "", bytes: null }),
     }),
   );
 
@@ -216,50 +170,31 @@ function buildModelPanel(
   if (session.modelBytes !== null) {
     const fields = document.createElement("div");
     fields.className = "model-editor__field-grid";
-    for (const { field, label } of modelOffsetFields()) {
+    const placementFields = [...modelOffsetFields(), ...modelScaleFields()];
+    for (const { field, label } of placementFields) {
       fields.appendChild(
-        buildNumericField(
-          `model.${field}`,
+        buildNumericField({
+          field: `model.${field}`,
           label,
-          stage.model[field],
-          (value) => {
+          read: () => stage.model[field],
+          write: (value) => {
             stage.model[field] = value;
+            session.updateTransform();
           },
-          callbacks.onChange,
-          () =>
-            session.previewHandle.updateTransform(
-              resolveModelTransform(stage.model),
-            ),
-        ),
-      );
-    }
-    for (const { field, label } of modelScaleFields()) {
-      fields.appendChild(
-        buildNumericField(
-          `model.${field}`,
-          label,
-          stage.model[field],
-          (value) => {
-            stage.model[field] = value;
-          },
-          callbacks.onChange,
-          () =>
-            session.previewHandle.updateTransform(
-              resolveModelTransform(stage.model),
-            ),
-        ),
+          callbacks,
+        }),
       );
     }
     fields.appendChild(
-      buildNumericField(
-        "model.environmentIntensity",
-        t("model.environmentIntensityLabel", "Environment Intensity"),
-        stage.model.environmentIntensity,
-        (value) => {
+      buildNumericField({
+        field: "model.environmentIntensity",
+        label: t("model.environmentIntensityLabel", "Environment Intensity"),
+        read: () => stage.model.environmentIntensity,
+        write: (value) => {
           stage.model.environmentIntensity = value;
         },
-        callbacks.onChange,
-      ),
+        callbacks,
+      }),
     );
     panel.appendChild(fields);
   }
@@ -269,14 +204,35 @@ function buildModelPanel(
 
 function buildEnvironmentPanel(
   stage: StageData,
-  session: ModelEditorSession,
-  callbacks: AssetPanelCallbacks,
+  callbacks: PanelCallbacks,
 ): HTMLElement {
+  const { session } = callbacks;
   const panel = document.createElement("wuik-panel");
   panel.className = "model-editor__panel model-editor__environment";
   const title = document.createElement("h2");
   title.textContent = t("model.lightingHeading", "3D Lighting");
   panel.appendChild(title);
+
+  function changeEnvironment(after: AssetState): void {
+    const { apply, command } = assetCommand({
+      before: {
+        name: stage.model.environment,
+        bytes: session.environmentBytes,
+      },
+      after,
+      read: () => ({
+        name: stage.model.environment,
+        bytes: session.environmentBytes,
+      }),
+      write: (state) => {
+        stage.model.environment = state.name;
+        session.setEnvironmentBytes(state.bytes);
+      },
+      rerender: callbacks.rerender,
+    });
+    apply(after);
+    callbacks.onChange(command);
+  }
 
   panel.appendChild(
     buildAssetField({
@@ -284,22 +240,12 @@ function buildEnvironmentPanel(
       kind: "environment",
       accept: ".hdr",
       referencedName: stage.model.environment,
-      loadedThisSession: session.environmentBytes !== null,
+      loaded: session.environmentBytes !== null,
       onAssign: async (file) => {
         const bytes = await callbacks.readFileBytes(file);
-        stage.model.environment = file.name;
-        session.environmentBytes = bytes;
-        callbacks.remountPreview();
-        callbacks.onChange();
-        callbacks.rerender();
+        changeEnvironment({ name: file.name, bytes });
       },
-      onRemove: () => {
-        stage.model.environment = "";
-        session.environmentBytes = null;
-        callbacks.remountPreview();
-        callbacks.onChange();
-        callbacks.rerender();
-      },
+      onRemove: () => changeEnvironment({ name: "", bytes: null }),
     }),
   );
 
@@ -313,7 +259,8 @@ interface AssetFieldOptions {
   kind: "model" | "environment";
   accept: string;
   referencedName: string;
-  loadedThisSession: boolean;
+  /** Whether the file's bytes are held (the model is drawn): the reference then reads "Assigned". */
+  loaded: boolean;
   onAssign: (file: File) => void;
   onRemove: () => void;
 }
@@ -325,7 +272,7 @@ function buildAssetField(options: AssetFieldOptions): HTMLElement {
   if (options.referencedName !== "") {
     const reference = document.createElement("p");
     reference.className = "model-editor__asset-reference";
-    reference.textContent = options.loadedThisSession
+    reference.textContent = options.loaded
       ? t("model.assignedLabel", "Assigned: {{name}}", {
           name: options.referencedName,
         })
@@ -464,9 +411,9 @@ function cameraFields(): readonly {
 
 function buildCameraPanel(
   bgDef: BGdef,
-  session: ModelEditorSession,
-  onChange: () => void,
+  callbacks: PanelCallbacks,
 ): HTMLElement {
+  const { session } = callbacks;
   const panel = document.createElement("wuik-panel");
   panel.className = "model-editor__panel model-editor__camera";
   const title = document.createElement("h2");
@@ -477,18 +424,16 @@ function buildCameraPanel(
   fields.className = "model-editor__field-grid";
   for (const { field, label, livePreview } of cameraFields()) {
     fields.appendChild(
-      buildNumericField(
-        `bgDef.${field}`,
+      buildNumericField({
+        field: `bgDef.${field}`,
         label,
-        bgDef[field],
-        (value) => {
+        read: () => bgDef[field],
+        write: (value) => {
           bgDef[field] = value;
+          if (livePreview) session.updateCamera();
         },
-        onChange,
-        livePreview
-          ? () => session.previewHandle.updateCamera(resolveCameraParams(bgDef))
-          : undefined,
-      ),
+        callbacks,
+      }),
     );
   }
   panel.appendChild(fields);
@@ -523,7 +468,7 @@ function scalingFields(): readonly { field: ScalingField; label: string }[] {
 
 function buildScalingPanel(
   scaling: Scaling,
-  onChange: () => void,
+  callbacks: PanelCallbacks,
 ): HTMLElement {
   const panel = document.createElement("wuik-panel");
   panel.className = "model-editor__panel model-editor__scaling";
@@ -538,15 +483,15 @@ function buildScalingPanel(
   // preview update (.vibe/decisions/004, point 7).
   for (const { field, label } of scalingFields()) {
     fields.appendChild(
-      buildNumericField(
-        `scaling.${field}`,
+      buildNumericField({
+        field: `scaling.${field}`,
         label,
-        scaling[field],
-        (value) => {
+        read: () => scaling[field],
+        write: (value) => {
           scaling[field] = value;
         },
-        onChange,
-      ),
+        callbacks,
+      }),
     );
   }
   panel.appendChild(fields);
@@ -571,7 +516,7 @@ function playerStartZFields(): readonly {
 
 function buildPlayerStartZPanel(
   playerStartZ: PlayerStartZ,
-  onChange: () => void,
+  callbacks: PanelCallbacks,
 ): HTMLElement {
   const panel = document.createElement("wuik-panel");
   panel.className = "model-editor__panel model-editor__player-start-z";
@@ -584,37 +529,41 @@ function buildPlayerStartZPanel(
     "model-editor__field-grid model-editor__field-grid--players";
   for (const { field, label } of playerStartZFields()) {
     fields.appendChild(
-      buildNumericField(
-        `playerStartZ.${field}`,
+      buildNumericField({
+        field: `playerStartZ.${field}`,
         label,
-        playerStartZ[field],
-        (value) => {
+        read: () => playerStartZ[field],
+        write: (value) => {
           playerStartZ[field] = value;
         },
-        onChange,
-      ),
+        callbacks,
+      }),
     );
   }
   panel.appendChild(fields);
   return panel;
 }
 
+interface NumericFieldOptions {
+  /** The field's `data-field` name, e.g. `model.offsetX`. */
+  field: string;
+  label: string;
+  /** The value the stage holds now. */
+  read: () => number;
+  /** Puts `value` in the stage (and in whatever draws it). Called by the commit, by undo and by redo. */
+  write: (value: number) => void;
+  callbacks: PanelCallbacks;
+}
+
 /**
  * Same commit-on-blur numeric field shape `characteristics-editor.ts`
  * already established: validating on every keystroke would flag a
- * legitimate in-progress value. `onPreviewUpdate`, when given, runs right
- * after a successful commit — the live-preview trigger for the specific
- * fields decision 004 calls out (Offset/Scale/Camera Near/Far/fov), a
- * no-op for every other field here.
+ * legitimate in-progress value. A commit equal to the value in effect pushes
+ * nothing; any other is one undoable step. `write` is where a field has its
+ * live-preview effect (Offset/Scale/Camera Near/Far/fov, decision 004).
  */
-function buildNumericField(
-  field: string,
-  label: string,
-  initialValue: number,
-  commit: (value: number) => void,
-  onChange: () => void,
-  onPreviewUpdate?: () => void,
-): HTMLElement {
+function buildNumericField(options: NumericFieldOptions): HTMLElement {
+  const { field, label, read, write, callbacks } = options;
   const wrapper = document.createElement("div");
   wrapper.className = "model-editor__field";
 
@@ -632,7 +581,7 @@ function buildNumericField(
   input.id = inputId;
   input.className = "model-editor__input";
   input.dataset.field = field;
-  input.value = String(initialValue);
+  input.value = String(read());
   wrapper.appendChild(input);
 
   const errorEl = document.createElement("span");
@@ -654,6 +603,18 @@ function buildNumericField(
     errorEl.textContent = message;
   }
 
+  // Undo and redo may reach this field after a rebuild of the screen put
+  // another input in its place: then the screen is built again from the stage.
+  function apply(value: number): void {
+    write(value);
+    if (!callbacks.isShown(input)) {
+      callbacks.rerender();
+      return;
+    }
+    input.value = String(value);
+    setInvalid(null);
+  }
+
   input.addEventListener("blur", () => {
     const value = Number(input.value);
     if (input.value.trim() === "" || Number.isNaN(value)) {
@@ -663,9 +624,12 @@ function buildNumericField(
       return;
     }
     setInvalid(null);
-    commit(value);
-    onChange();
-    onPreviewUpdate?.();
+    const oldValue = read();
+    if (value === oldValue) return;
+    apply(value);
+    callbacks.onChange(
+      fieldCommand({ oldValue, newValue: value, apply, coalesceKey: field }),
+    );
   });
 
   return wrapper;

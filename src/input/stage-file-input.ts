@@ -51,7 +51,7 @@ function referencedBasename(referencedPath: string): string {
   return segments[segments.length - 1];
 }
 
-export type SpriteSheetResolution =
+export type FileResolution =
   | { status: "no-reference" }
   | { status: "success"; entry: GatheredFile }
   | { status: "not-found"; referencedName: string }
@@ -62,29 +62,30 @@ export type SpriteSheetResolution =
     };
 
 /**
- * Resolves the stage's referenced sprite sheet from the already-gathered
+ * Resolves a file the stage references (its sprite sheet, its 3D model, its
+ * lighting file) from the already-gathered
  * folder listing, by basename — exact match first, case-insensitive
  * fallback second (real MUGEN/Ikemen `.def` files routinely reference a
  * different case than the file actually has on disk; see the ADR
  * referenced above). More than one match at either level is reported as
  * ambiguous rather than silently picking one.
  */
-export function resolveSpriteSheet(
-  referencedSpriteFile: string,
+export function resolveFileByBasename(
+  referencedFile: string,
   files: readonly GatheredFile[],
-): SpriteSheetResolution {
-  if (referencedSpriteFile.trim() === "") {
+): FileResolution {
+  if (referencedFile.trim() === "") {
     return { status: "no-reference" };
   }
 
-  const targetBasename = referencedBasename(referencedSpriteFile);
+  const targetBasename = referencedBasename(referencedFile);
 
   const exact = files.filter((f) => f.file.name === targetBasename);
   if (exact.length === 1) return { status: "success", entry: exact[0] };
   if (exact.length > 1) {
     return {
       status: "ambiguous",
-      referencedName: referencedSpriteFile,
+      referencedName: referencedFile,
       candidates: exact,
     };
   }
@@ -99,12 +100,12 @@ export function resolveSpriteSheet(
   if (caseInsensitive.length > 1) {
     return {
       status: "ambiguous",
-      referencedName: referencedSpriteFile,
+      referencedName: referencedFile,
       candidates: caseInsensitive,
     };
   }
 
-  return { status: "not-found", referencedName: referencedSpriteFile };
+  return { status: "not-found", referencedName: referencedFile };
 }
 
 export type StageFolderInputResult =
@@ -117,6 +118,10 @@ export type StageFolderInputResult =
       sffFileName: string;
       sffRelativePath: string;
       sffBytes: Uint8Array;
+      /** The glTF model the stage names, `null` when it names none or the file cannot be had (it never stops the stage from opening). */
+      modelBytes: Uint8Array | null;
+      /** The `.hdr` lighting file the stage names, under the same rule. */
+      environmentBytes: Uint8Array | null;
     }
   | { status: "no-files" }
   | { status: "no-candidate" }
@@ -159,6 +164,26 @@ export function readFileAsBytes(file: File): Promise<Uint8Array> {
     };
     reader.readAsArrayBuffer(file);
   });
+}
+
+/**
+ * The bytes of a file the stage names that it does not need to open — its 3D
+ * model, its lighting: `null` when no file is named, none matches, several do,
+ * or the one found cannot be read. The editor then asks for the file in the 3D
+ * tab instead of refusing the stage.
+ */
+async function readOptionalFile(
+  referencedFile: string,
+  files: readonly GatheredFile[],
+  readFileBytes: (file: File) => Promise<Uint8Array>,
+): Promise<Uint8Array | null> {
+  const resolution = resolveFileByBasename(referencedFile, files);
+  if (resolution.status !== "success") return null;
+  try {
+    return await readFileBytes(resolution.entry.file);
+  } catch {
+    return null;
+  }
 }
 
 export interface StageFolderInputOptions {
@@ -204,7 +229,7 @@ export async function loadStageFromChosenEntry(
   }
   const stage = loaded.stage;
 
-  const spriteResolution = resolveSpriteSheet(stage.bgDef.spriteFile, files);
+  const spriteResolution = resolveFileByBasename(stage.bgDef.spriteFile, files);
   if (spriteResolution.status === "not-found") {
     return {
       status: "sprite-not-found",
@@ -244,6 +269,17 @@ export async function loadStageFromChosenEntry(
     };
   }
 
+  const modelBytes = await readOptionalFile(
+    stage.bgDef.modelFile,
+    files,
+    readFileBytes,
+  );
+  const environmentBytes = await readOptionalFile(
+    stage.model.environment,
+    files,
+    readFileBytes,
+  );
+
   return {
     status: "success",
     fileName,
@@ -253,6 +289,8 @@ export async function loadStageFromChosenEntry(
     sffFileName: sffEntry.file.name,
     sffRelativePath: sffEntry.relativePath,
     sffBytes,
+    modelBytes,
+    environmentBytes,
   };
 }
 

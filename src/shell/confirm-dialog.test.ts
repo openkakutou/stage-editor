@@ -60,4 +60,15 @@ describe("askConfirmation", () => {
     expect(await answer).toBe(false);
     expect(document.querySelector("wuik-dialog")).toBeNull();
   });
+
+  it("opens with the focus on the safe choice, never on the dialog's close button", () => {
+    document.body.innerHTML = "";
+    void askConfirmation(options);
+
+    const cancel = button("cancel-dialog");
+    const focused = cancel.shadowRoot?.activeElement;
+    expect(focused?.tagName).toBe("BUTTON");
+    expect(cancel.shadowRoot?.querySelector("button")).toBe(focused);
+    expect(document.activeElement).toBe(cancel);
+  });
 });

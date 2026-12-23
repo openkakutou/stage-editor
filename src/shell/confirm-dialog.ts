@@ -1,6 +1,7 @@
 // A question with two answers, asked in the kit's modal dialog instead of the
 // browser's native `confirm` (its look is not ours, it is not translated with
-// the app and it cannot be styled or tested the same way). Resolves `true`
+// the app and it cannot be styled or tested the same way). It opens with the
+// focus on the cancel button, the choice that loses nothing. Resolves `true`
 // when the confirm button is pressed and `false` for the cancel button, Escape,
 // a click outside or the close button.
 export interface ConfirmationOptions {
@@ -55,5 +56,8 @@ export function askConfirmation(
 
     document.body.appendChild(dialog);
     dialog.toggleAttribute("open", true);
+    // The dialog puts the focus on its own close button; every question here
+    // is "give up what you have, or keep it", and the cancel button keeps it.
+    cancel.shadowRoot?.querySelector("button")?.focus();
   });
 }

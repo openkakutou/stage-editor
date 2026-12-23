@@ -168,6 +168,12 @@ function readCameraSnapshot(viewport: HTMLElement): CameraSnapshotLike | null {
   return typeof getCamera === "function" ? getCamera.call(viewport) : null;
 }
 
+/** Frees a renderer: `dispose` alone leaves its WebGL context alive until garbage collection, and a browser keeps only a handful (the oldest is then lost). */
+function releaseRenderer(renderer: THREE.WebGLRenderer): void {
+  renderer.dispose();
+  renderer.forceContextLoss();
+}
+
 function buildFailureBanner(bodyText: string): HTMLElement {
   const banner = document.createElement("div");
   banner.className = "model-preview__error";
@@ -256,7 +262,7 @@ export function renderModelPreview(
     disposed = true;
     if (rafHandle !== null) cancelAnimationFrameFn(rafHandle);
     resizeObserver?.disconnect();
-    renderer?.dispose();
+    if (renderer) releaseRenderer(renderer);
     unsubscribeLocale();
   });
 
@@ -318,10 +324,13 @@ export function renderModelPreview(
       Promise.resolve(createRendererFn(canvas)),
       Promise.resolve(loadGLTFFn(input.modelBytes)),
     ]);
-    if (disposed) return;
-
     const createdRenderer =
       rendererOutcome.status === "fulfilled" ? rendererOutcome.value : null;
+    if (disposed) {
+      // Replaced while the renderer was being made: nobody else will free it.
+      if (createdRenderer) releaseRenderer(createdRenderer);
+      return;
+    }
     if (!createdRenderer) {
       currentFailureReason = () =>
         t(
@@ -334,7 +343,7 @@ export function renderModelPreview(
     renderer = createdRenderer;
 
     if (gltfOutcome.status === "rejected") {
-      renderer.dispose();
+      releaseRenderer(renderer);
       renderer = null;
       const gltfMessage =
         gltfOutcome.reason instanceof Error

@@ -1,6 +1,9 @@
 // Draws the composed layers of the preview on its canvas. Needs a real 2D
 // canvas, so it is verified in a real browser (the visual suite), never in a
 // jsdom test; `getContext("2d")` returning `null` degrades to doing nothing.
+//
+// This file differs from `stage-viewer-web`'s `canvas-draw.ts` (see
+// .vibe/decisions/013): it outlines every selected element, the viewer's one.
 import type { BGBlend } from "../wasm/types.ts";
 import type { DrawCommand } from "./background-composition.ts";
 import { drawBlendedSprite } from "./blend-draw.ts";
@@ -33,8 +36,9 @@ function withoutBlendOver3dLayer(
 
 /**
  * Draws every command in `plan` onto `canvas`, in order (back to front —
- * `plan` is already sorted by `buildDrawPlan`), then outlines the selected
- * element's bounds on top, if any. `getContext("2d")` returning `null` (a
+ * `plan` is already sorted by `buildDrawPlan`), then outlines the bounds of
+ * every selected element on top (an element the plan does not draw, a hidden
+ * layer, has none). `getContext("2d")` returning `null` (a
  * real, if rare, browser condition, and this project's jsdom environment
  * under some configurations) degrades to doing nothing rather than
  * throwing.
@@ -42,7 +46,7 @@ function withoutBlendOver3dLayer(
 export function defaultDrawComposition(
   canvas: HTMLCanvasElement,
   plan: DrawCommand[],
-  selectedElementIndex: number | null,
+  selectedElementIndices: readonly number[],
   hasModelLayer = false,
 ): void {
   const ctx = canvas.getContext("2d");
@@ -71,8 +75,11 @@ export function defaultDrawComposition(
     }
   }
 
-  const selected = plan.find((c) => c.elementIndex === selectedElementIndex);
-  if (selected) drawSelectionOutline(ctx, selected);
+  for (const command of plan) {
+    if (selectedElementIndices.includes(command.elementIndex)) {
+      drawSelectionOutline(ctx, command);
+    }
+  }
 }
 
 function drawPlaceholder(

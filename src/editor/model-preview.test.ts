@@ -16,6 +16,7 @@ function fakeRenderer() {
     setClearColor: vi.fn(),
     render: vi.fn(),
     dispose: vi.fn(),
+    forceContextLoss: vi.fn(),
     domElement: document.createElement("canvas"),
     // biome-ignore lint/suspicious/noExplicitAny: minimal test double, not the real class
   } as any;
@@ -149,6 +150,7 @@ describe("renderModelPreview — success path", () => {
       expect(root.querySelector(".model-preview__error")).not.toBeNull();
     });
     expect(renderer.dispose).toHaveBeenCalled();
+    expect(renderer.forceContextLoss).toHaveBeenCalled();
   });
 
   it("performs a warm-up render once the glTF has loaded", async () => {
@@ -383,6 +385,55 @@ describe("renderModelPreview — success path", () => {
 
     expect(renderer.dispose).toHaveBeenCalled();
     expect(root.children.length).toBe(0);
+  });
+
+  it("gives the WebGL context back, not only the renderer, when the preview is replaced (the browser allows a handful of live contexts)", async () => {
+    const root = document.createElement("div");
+    const renderer = fakeRenderer();
+    const createRenderer = vi.fn().mockReturnValue(renderer);
+    const loadGLTF = vi.fn().mockResolvedValue(loadedGltf());
+    renderModelPreview(
+      root,
+      { modelBytes, environmentBytes: null },
+      defaultTransform,
+      defaultCamera,
+      { createRenderer, loadGLTF },
+    );
+    await vi.waitFor(() => {
+      expect(renderer.render).toHaveBeenCalled();
+    });
+
+    renderModelPreview(root, null, defaultTransform, defaultCamera);
+
+    expect(renderer.forceContextLoss).toHaveBeenCalledTimes(1);
+  });
+
+  it("frees a renderer that finished being created after the preview was already replaced", async () => {
+    const root = document.createElement("div");
+    const renderer = fakeRenderer();
+    let finishCreating: (value: unknown) => void = () => {};
+    const createRenderer = vi.fn().mockReturnValue(
+      new Promise((resolve) => {
+        finishCreating = resolve;
+      }),
+    );
+    const loadGLTF = vi.fn().mockResolvedValue(loadedGltf());
+    renderModelPreview(
+      root,
+      { modelBytes, environmentBytes: null },
+      defaultTransform,
+      defaultCamera,
+      { createRenderer, loadGLTF },
+    );
+
+    renderModelPreview(root, null, defaultTransform, defaultCamera);
+    finishCreating(renderer);
+
+    await vi.waitFor(() => {
+      expect(renderer.forceContextLoss).toHaveBeenCalledTimes(1);
+    });
+    expect(renderer.dispose).toHaveBeenCalledTimes(1);
+    expect(renderer.render).not.toHaveBeenCalled();
   });
 });
 

@@ -17,6 +17,7 @@ flowchart LR
     app["app\n(src/main.ts)"] --> input["input\n(src/input/)"]
     app --> wizard["wizard\n(src/wizard/)"]
     app --> editor["editor\n(src/editor/)"]
+    app --> viewer["viewer\n(src/viewer/)"]
     app --> shortcuts["shortcuts\n(src/shortcuts/)"]
     app --> i18n["i18n\n(src/i18n/)"]
     input --> wasm["wasm\n(src/wasm/)"]
@@ -27,6 +28,10 @@ flowchart LR
     editor --> wasm
     editor --> document
     editor --> i18n
+    viewer --> wasm
+    viewer --> i18n
+    app -->|"one ModelSession\nper open stage"| editor
+    viewer -.->|"draws the session's\nelement behind its canvas"| editor
     shortcuts -.->|"ShortcutManager,\n<wuik-shortcuts-panel>"| wuikKit["@openkakutou/web-ui-kit"]
     i18n -.->|"initI18n, t,\nonLocaleChange,\n<wuik-locale-switcher>"| wuikKit
     wasm -.->|fetch + WebAssembly.instantiate| module["stage.wasm\n(public/wasm/, gitignored)"]
@@ -57,6 +62,16 @@ flowchart LR
   locale-change subscription that retranslates the pieces of "chrome" it
   builds directly — see "Localization (i18n)" below. No sidebar/tabs
   slotted yet.
+  `app` makes one `ModelSession` per opened stage (freeing the previous
+  one first) and hands it to both the stage drawing and the 3D tab — see
+  "3D model preview" below.
+- **`viewer`** (`src/viewer/`) — the stage drawn in the middle of the
+  editor. `stage-preview.ts` is this app's own (draws tick 0, draws again
+  after every edit, picks an element by a click, outlines every selected
+  element, shows the 3D model of a 3D stage behind its canvas);
+  `stage-hit.ts` is its pure hit test; the other files are copied from
+  `stage-viewer-web` v0.15.0 (see `.vibe/decisions/013`), `canvas-draw.ts`
+  with one difference (every selected element is outlined).
 - **`input`** (`src/input/`) — the stage folder input (backlog item 002).
   `folder-entries.ts` gathers files from a folder selection or a
   drag-and-drop. `stage-file-input.ts` picks which gathered file is the
@@ -131,9 +146,10 @@ flowchart LR
   stage's Ikemen GO 3D model settings: assigning/removing a 3D model and
   `.hdr` lighting file (each via a `<wuik-file-drop-zone>`, with an inline
   confirm step before actually removing one), the model's placement/scale
-  and lighting strength (shown only once a model is assigned this
-  session), the 3D camera, `[Scaling]`, and each player's starting depth
-  (always editable, independent of whether a model is assigned). All three
+  and lighting strength (shown only while a model is held), the 3D camera,
+  `[Scaling]`, and each player's starting depth (always editable,
+  independent of whether a model is assigned). It holds the fields only:
+  the model is drawn in the middle of the editor. All three
   mutate the loaded `StageData` object `app` handed them in place — the
   same object reference `document`'s store holds, so no re-parse or
   explicit "save this back to the store" step is needed.
@@ -145,8 +161,9 @@ flowchart LR
   `undo-redo-controls.ts` (backlog item 008) renders the toolbar's Undo/Redo
   buttons — a thin view over the shared `CommandStack`'s
   `canUndo`/`canRedo`/`undo`/`redo`, disabled at the ends of history.
-  `field-command.ts` is a small shared helper both `characteristics-editor.ts`
-  and `elements-editor.ts` build their undo/redo commands with — see
+  `field-command.ts` is a small shared helper `characteristics-editor.ts`,
+  `elements-editor.ts` and `model-editor.ts` build their undo/redo commands
+  with — see
   "Undo/redo" below.
   `save-export.ts` (backlog item 004) renders the "Save / Export" button:
   on click, reads the document store fresh, calls `wasm.saveStage`, and —
@@ -155,23 +172,41 @@ flowchart LR
   `palettes/palette-editor.ts` download helper. A serialization failure
   shows the WASM bridge's own error text instead of downloading anything.
 
-## 3D model preview (backlog item 006)
+## 3D model preview (backlog items 006 and 019)
 
-`model-editor.ts` mounts a live 3D preview (`model-preview.ts`,
-`model-camera.ts`) next to the model settings fields, ported and adapted
-from the read-only `stage-viewer-web`'s own `viewer/model-preview.ts` (see
-that repo's `.vibe/decisions/005`) — the same `three` + `<wuik-viewport-3d>`
-approach, `three` dynamically imported only once a model is actually
-assigned so a 2D-only editing session never pays its cost. Unlike the
-read-only viewer, assigning/replacing/removing the model or `.hdr` file is
-the only thing that tears down and reloads the renderer/scene; a committed
-Offset/Scale/Camera Near/Far/fov edit instead mutates the already-loaded
-three.js scene in place through a returned update handle, so the live
-preview never flashes or reloads on a plain field edit — see
-`.vibe/decisions/004-3d-model-editor-incremental-preview-and-reselect-per-session.md`
-for the full reasoning, including why the model/`.hdr` file must be
-re-selected each editing session (this app doesn't yet thread the
-originally loaded folder's file listing through to the editor screens).
+```mermaid
+flowchart LR
+    folder["stage folder\n(.def, .sff, .glb, .hdr)"] --> input["input\nreads the model and\nlighting bytes"]
+    input --> doc["StageDocument\nmodelBytes, environmentBytes"]
+    doc --> session["ModelSession\n(model-session.ts)\nbytes + the one renderer"]
+    session -->|"element, modelBytes"| preview["stage-preview.ts\nthe middle of the editor"]
+    session -->|"setModelBytes,\nupdateTransform,\nupdateCamera"| editor["model-editor.ts\nthe 3D tab: fields only"]
+    editor -->|"Command"| history["shared CommandStack"]
+```
+
+A 3D stage's model is drawn in the middle of the editor, behind the 2D
+canvas (which paints the stage's 2D layers over it, from the origin as the
+viewer does), and a change of its placement, scale, camera or lighting shows
+there at once. `model-session.ts` owns what is needed for that: the bytes of
+the model and of its lighting file, and the one live preview
+(`model-preview.ts`, `model-camera.ts`, a `three` + `<wuik-viewport-3d>`
+renderer ported from `stage-viewer-web`). `app` makes a session for each
+opened stage and disposes the previous one first; `dispose` frees the WebGL
+context (`dispose` and `forceContextLoss`), also for a renderer that was
+still being made. `stage-preview.ts` puts the session's element behind its
+canvas and reads `modelBytes` at every draw; `model-editor.ts` changes the
+files and calls `updateTransform`/`updateCamera`. `three` is still imported
+dynamically, once a model is held.
+
+The model and lighting files come from the opened folder (resolved by base
+name like the sprite sheet; a missing, ambiguous or unreadable one is not an
+error, the 3D tab then asks for the file) — `.vibe/decisions/015`. Assigning
+or removing a file remounts the preview; a committed Offset/Scale/Camera
+Near/Far/fov edit mutates the loaded scene in place through the update
+handle (`.vibe/decisions/004`, point 1). The kit's `<wuik-viewport-3d>`
+probes WebGL with a throwaway canvas on each creation, which this app does
+not free (the browser does when it collects the canvas); the renderer's own
+context is what is counted as one per open stage.
 
 `model-camera.ts`'s `resolveModelTransform` falls back to a scale of `1` on
 any axis whose stage-declared value is `0` or negative — the same
@@ -346,7 +381,11 @@ or redo, since the stack itself has no change event to subscribe to.
   real-browser verification.
 - The stack is cleared whenever a document loads or a new one is
   created (`app`'s `mountDocument`) — undo/redo only ever applies to the
-  currently loaded document, never across a swap. See
+  currently loaded document, never across a swap. `model-editor.ts` pushes
+  one `Command` per commit as well (a field, or the assignment or removal
+  of a model or lighting file, which restores the name, the bytes held and
+  the drawn model); an undo that reaches a field the screen has since
+  rebuilt builds the screen again from the stage. See
   `.vibe/decisions/006-undo-redo-scoped-to-current-document-shortcut-deferred.md`
   for why the toolbar-button path shipped first, and "Keyboard shortcuts"
   below for the shortcut path that followed it.
@@ -459,9 +498,9 @@ design, adapted from `lifebar-editor`'s own identical item.
     `new-stage-wizard.ts` hold no locale-sensitive state of their own —
     `app`'s own locale-change subscription just re-invokes their
     existing render calls from the currently loaded stage. The 3D live
-    preview's own mounted session survives this untouched, since its
-    container is re-parented, never recreated (see "3D model preview"
-    above).
+    preview survives this untouched, since it belongs to the
+    `ModelSession` and sits in the middle of the editor, outside the
+    re-rendered panels (see "3D model preview" above).
   - `elements-editor.ts` keeps its selection and expanded-rows state
     exactly as `app` already threads it through every other full-list
     rebuild trigger (a sprite sheet finishing decode) — a locale change

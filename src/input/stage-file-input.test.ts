@@ -272,3 +272,121 @@ describe("loadStageFromChosenEntry — error paths", () => {
     });
   });
 });
+
+describe("loadStageFromChosenEntry — the 3D model and its lighting file", () => {
+  const modelDefBytes = new Uint8Array(
+    readFileSync(path.join(testdataDir, "real-stages", "cvs2london.def")),
+  );
+  const lightingDefBytes = new TextEncoder().encode(
+    "[BGdef]\nspr = stage0.sff\nmodel = city.glb\n\n[Model]\nenvironment = sky/Dusk.hdr\n",
+  );
+
+  it("reads the model the stage names, and nothing for a lighting file it does not name", async () => {
+    const def = gathered("cvs2london.def", "cvs2london.def", modelDefBytes);
+    const sff = gathered(
+      "cvs2london.sff",
+      "cvs2london.sff",
+      new Uint8Array([1]),
+    );
+    const glb = gathered(
+      "cvs2london.glb",
+      "models/cvs2london.glb",
+      new Uint8Array([7, 8, 9]),
+    );
+
+    const result = await loadStageFromChosenEntry(def, [def, sff, glb], {
+      bridgeOptions: testBridgeOptions,
+    });
+
+    expect(result.status).toBe("success");
+    if (result.status !== "success") throw new Error("expected success");
+    expect(result.modelBytes).toEqual(new Uint8Array([7, 8, 9]));
+    expect(result.environmentBytes).toBeNull();
+  });
+
+  it("reads the lighting file by its base name, whatever folder the .def names, and finds a differently cased file", async () => {
+    const def = gathered("stage.def", "stage.def", lightingDefBytes);
+    const sff = sffFile("stage0.sff");
+    const glb = gathered("City.GLB", "City.GLB", new Uint8Array([5]));
+    const hdr = gathered("dusk.hdr", "env/dusk.hdr", new Uint8Array([6, 6]));
+
+    const result = await loadStageFromChosenEntry(def, [def, sff, glb, hdr], {
+      bridgeOptions: testBridgeOptions,
+    });
+
+    expect(result.status).toBe("success");
+    if (result.status !== "success") throw new Error("expected success");
+    expect(result.modelBytes).toEqual(new Uint8Array([5]));
+    expect(result.environmentBytes).toEqual(new Uint8Array([6, 6]));
+  });
+
+  it("still opens the stage when the model file is not in the folder", async () => {
+    const def = gathered("cvs2london.def", "cvs2london.def", modelDefBytes);
+    const sff = gathered(
+      "cvs2london.sff",
+      "cvs2london.sff",
+      new Uint8Array([1]),
+    );
+
+    const result = await loadStageFromChosenEntry(def, [def, sff], {
+      bridgeOptions: testBridgeOptions,
+    });
+
+    expect(result.status).toBe("success");
+    if (result.status !== "success") throw new Error("expected success");
+    expect(result.modelBytes).toBeNull();
+  });
+
+  it("still opens the stage when the model file is named by two files, or cannot be read", async () => {
+    const def = gathered("cvs2london.def", "cvs2london.def", modelDefBytes);
+    const sff = gathered(
+      "cvs2london.sff",
+      "cvs2london.sff",
+      new Uint8Array([1]),
+    );
+    const first = gathered(
+      "cvs2london.glb",
+      "a/cvs2london.glb",
+      new Uint8Array([1]),
+    );
+    const second = gathered(
+      "cvs2london.glb",
+      "b/cvs2london.glb",
+      new Uint8Array([2]),
+    );
+
+    const ambiguous = await loadStageFromChosenEntry(
+      def,
+      [def, sff, first, second],
+      { bridgeOptions: testBridgeOptions },
+    );
+    const unreadable = await loadStageFromChosenEntry(def, [def, sff, first], {
+      bridgeOptions: testBridgeOptions,
+      readFileBytes: async (file) => {
+        if (file.name.endsWith(".glb")) throw new Error("disk error");
+        return file.name.endsWith(".def") ? modelDefBytes : new Uint8Array([1]);
+      },
+    });
+
+    for (const result of [ambiguous, unreadable]) {
+      expect(result.status).toBe("success");
+      if (result.status !== "success") throw new Error("expected success");
+      expect(result.modelBytes).toBeNull();
+    }
+  });
+
+  it("reads no model for a 2D stage, even when the folder holds a .glb", async () => {
+    const def = defFile("stage.def");
+    const sff = sffFile("stage0.sff");
+    const glb = gathered("other.glb", "other.glb", new Uint8Array([1]));
+
+    const result = await loadStageFromChosenEntry(def, [def, sff, glb], {
+      bridgeOptions: testBridgeOptions,
+    });
+
+    expect(result.status).toBe("success");
+    if (result.status !== "success") throw new Error("expected success");
+    expect(result.modelBytes).toBeNull();
+    expect(result.environmentBytes).toBeNull();
+  });
+});

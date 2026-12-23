@@ -25,6 +25,10 @@ export interface StageDocument {
   sffFileName: string;
   sffRelativePath: string;
   sffBytes: Uint8Array;
+  /** The glTF model the stage names, when its file was in the folder: the editor draws it. */
+  modelBytes: Uint8Array | null;
+  /** The `.hdr` lighting file the stage names, under the same rule. */
+  environmentBytes: Uint8Array | null;
 }
 
 let current: StageDocument | null = null;

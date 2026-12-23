@@ -1,0 +1,207 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { waitForVisualReady } from "@openkakutou/web-ui-kit/testing/visual-preset";
+import { type Page, expect, test } from "@playwright/test";
+
+/**
+ * A 3D stage opened from a folder (backlog item 019): its model is drawn in the
+ * middle of the editor at once, the 2D layers over it, a change of its
+ * placement shows there, and opening stage after stage keeps one WebGL
+ * context. The folder is the real stage `cvs2london` (its `.def` is the copy
+ * the unit tests read, `src/wasm/testdata/real-stages/cvs2london.def`; its
+ * model the fixture of the other visual tests) with the sprite sheet of
+ * `src/wasm/testdata/v1-basic.sff`, so the folder is read as a user's is.
+ */
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const FIXTURE_MODEL = path.join(here, "fixtures", "cvs2london.glb");
+const REAL_DEF = path.join(
+  here,
+  "..",
+  "..",
+  "src",
+  "wasm",
+  "testdata",
+  "real-stages",
+  "cvs2london.def",
+);
+const SPRITE_SHEET = path.join(
+  here,
+  "..",
+  "..",
+  "src",
+  "wasm",
+  "testdata",
+  "v1-basic.sff",
+);
+
+/** One 2D layer on top of the model: the sheet's sprite 0,0 at the origin. */
+const LAYER_OVER_THE_MODEL = `
+[BG tag]
+type = normal
+spriteno = 0,0
+layerno = 1
+start = 0,0
+`;
+
+/** A folder on disk holding the 3D stage; `withLayer` adds a 2D layer to its `.def`. */
+function writeStageFolder(withLayer: boolean): string {
+  const folder = mkdtempSync(path.join(tmpdir(), "stage-editor-3d-"));
+  const def = readFileSync(REAL_DEF, "utf-8");
+  const text = withLayer ? `${def}\n${LAYER_OVER_THE_MODEL}` : def;
+  writeFileSync(path.join(folder, "cvs2london.def"), text);
+  writeFileSync(
+    path.join(folder, "cvs2london.sff"),
+    readFileSync(SPRITE_SHEET),
+  );
+  writeFileSync(
+    path.join(folder, "cvs2london.glb"),
+    readFileSync(FIXTURE_MODEL),
+  );
+  return folder;
+}
+
+async function openFolder(page: Page, folder: string): Promise<void> {
+  await page
+    .locator(".stage-file-input input[type='file']")
+    .first()
+    .setInputFiles(folder);
+  await expect(page.locator(".workspace")).toBeVisible();
+}
+
+/**
+ * Records every WebGL context the page makes, with its canvas, to count the
+ * ones still alive. The renderer's canvas is the one with the class
+ * `model-preview__canvas`; the others are the kit's `<wuik-viewport-3d>`
+ * probes (its constructor asks a throwaway canvas for a context to know that
+ * WebGL works, and keeps none of it: the browser frees it when it collects the
+ * canvas), which this app cannot free.
+ */
+async function recordWebglContexts(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const made: {
+      context: WebGLRenderingContext;
+      canvas: HTMLCanvasElement;
+    }[] = [];
+    (window as unknown as { __webglContexts: unknown }).__webglContexts = made;
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (
+      this: HTMLCanvasElement,
+      type: string,
+      ...rest: unknown[]
+    ) {
+      const context = (
+        original as (this: HTMLCanvasElement, ...args: unknown[]) => unknown
+      ).call(this, type, ...rest);
+      if (context && type.startsWith("webgl")) {
+        made.push({ context: context as WebGLRenderingContext, canvas: this });
+      }
+      return context;
+    } as typeof original;
+  });
+}
+
+/** How many renderers (not the kit's probes) still hold a WebGL context. */
+async function liveRendererContexts(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const made = (
+      window as unknown as {
+        __webglContexts: {
+          context: WebGLRenderingContext;
+          canvas: HTMLCanvasElement;
+        }[];
+      }
+    ).__webglContexts;
+    return made.filter(
+      (entry) =>
+        entry.canvas.classList.contains("model-preview__canvas") &&
+        !entry.context.isContextLost(),
+    ).length;
+  });
+}
+
+test("a 3D stage's model is drawn in the middle at once, the tab holds the fields only, and a placement change shows there", async ({
+  page,
+}) => {
+  const folder = writeStageFolder(false);
+  try {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/");
+    await openFolder(page, folder);
+    await page.getByRole("tab", { name: "3D" }).click();
+
+    const stack = page.locator(".stage-preview__stack");
+    await expect(stack.locator(".model-preview__canvas")).toBeVisible();
+    await expect(page.locator(".stage-preview__empty")).toBeHidden();
+    await expect(
+      page.locator(".workspace__side .model-preview__canvas"),
+    ).toHaveCount(0);
+    await expect(
+      page.locator(".model-editor__model [data-field='model.offsetX']"),
+    ).toBeVisible();
+
+    await waitForVisualReady(page);
+    await expect(page).toHaveScreenshot("model-stage-opened.png", {
+      mask: [page.locator(".app-version")],
+    });
+
+    const offsetX = page.locator("input[data-field='model.offsetX']");
+    await offsetX.fill("3");
+    await offsetX.blur();
+    await waitForVisualReady(page);
+    await expect(stack).toHaveScreenshot("model-stage-offset-edit.png");
+
+    await page.locator('[data-action="undo"]').click();
+    await waitForVisualReady(page);
+    await expect(offsetX).toHaveValue("0");
+    await expect(stack).toHaveScreenshot("model-stage-offset-undone.png");
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test("the 2D layers of a 3D stage are drawn over its model", async ({
+  page,
+}) => {
+  const folder = writeStageFolder(true);
+  try {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/");
+    await openFolder(page, folder);
+
+    const stack = page.locator(".stage-preview__stack");
+    await expect(stack.locator(".model-preview__canvas")).toBeVisible();
+    await expect(page.locator(".stage-preview__canvas")).toBeVisible();
+
+    await waitForVisualReady(page);
+    await expect(stack).toHaveScreenshot("model-stage-with-layer.png");
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test("ten 3D stages opened in a row leave one renderer holding a WebGL context", async ({
+  page,
+}) => {
+  const folder = writeStageFolder(false);
+  try {
+    await recordWebglContexts(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/");
+
+    for (let opened = 1; opened <= 10; opened += 1) {
+      if (opened > 1) {
+        await page.locator('[data-action="open-stage"]').click();
+      }
+      await openFolder(page, folder);
+      await expect(page.locator(".model-preview__canvas")).toBeVisible();
+      await expect.poll(() => liveRendererContexts(page)).toBe(1);
+    }
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});

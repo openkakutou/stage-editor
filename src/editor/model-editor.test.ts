@@ -1,3 +1,5 @@
+import { CommandStack } from "@openkakutou/web-ui-kit";
+import type { Command } from "@openkakutou/web-ui-kit";
 import { describe, expect, it, vi } from "vitest";
 import { initAppI18n } from "../i18n/i18n.ts";
 import type { BGdef, Model, StageData } from "../wasm/types.ts";
@@ -5,8 +7,9 @@ import {
   defaultReflection,
   defaultShadow,
 } from "../wizard/new-stage-defaults.ts";
-import { renderModelEditor } from "./model-editor.ts";
+import { type ModelEditorOptions, renderModelEditor } from "./model-editor.ts";
 import type { ModelPreviewHandle } from "./model-preview.ts";
+import { type ModelAssets, createModelSession } from "./model-session.ts";
 
 function bgDef(overrides: Partial<BGdef> = {}): BGdef {
   return {
@@ -80,6 +83,31 @@ function fakeRenderPreview() {
   return { fn, handles, calls };
 }
 
+const NO_ASSETS: ModelAssets = { modelBytes: null, environmentBytes: null };
+
+/** Renders the editor over a session whose preview is a fake; edits go to a real history, as in the app. */
+function mount(
+  data: StageData,
+  assets: ModelAssets = NO_ASSETS,
+  options: ModelEditorOptions = {},
+) {
+  const root = document.createElement("div");
+  const preview = fakeRenderPreview();
+  const session = createModelSession(data, assets, {
+    renderPreview: preview.fn,
+  });
+  const history = new CommandStack();
+  const pushed: Command[] = [];
+  renderModelEditor(root, data, session, {
+    onChange: (command) => {
+      pushed.push(command);
+      history.push(command);
+    },
+    ...options,
+  });
+  return { root, preview, session, history, pushed };
+}
+
 function selectFile(dropZone: Element, file: File): void {
   dropZone.dispatchEvent(
     new CustomEvent("wuik-files-selected", { detail: { files: [file] } }),
@@ -91,12 +119,12 @@ function blur(input: HTMLInputElement, value: string): void {
   input.dispatchEvent(new Event("blur"));
 }
 
+const MODEL = new Uint8Array([1, 2]);
+const SKY = new Uint8Array([3]);
+
 describe("renderModelEditor — always-visible fields", () => {
   it("renders Camera/Scaling/PlayerStartZ fields pre-filled from the stage, with no model assigned", () => {
-    const root = document.createElement("div");
-    const preview = fakeRenderPreview();
-    renderModelEditor(
-      root,
+    const { root } = mount(
       stage({
         bgDef: bgDef({ near: 1, far: 5000, fov: 60, yShift: 3 }),
         scaling: {
@@ -117,7 +145,6 @@ describe("renderModelEditor — always-visible fields", () => {
           p8: 8,
         },
       }),
-      { renderPreview: preview.fn },
     );
 
     const near = root.querySelector<HTMLInputElement>(
@@ -138,15 +165,19 @@ describe("renderModelEditor — always-visible fields", () => {
     expect(root.querySelector('[data-field="model.offsetX"]')).toBeNull();
   });
 
-  it("commits a Camera Near edit on blur and updates the stage", () => {
-    const root = document.createElement("div");
-    const preview = fakeRenderPreview();
-    const loadedStage = stage();
-    const onChange = vi.fn();
-    renderModelEditor(root, loadedStage, {
-      renderPreview: preview.fn,
-      onChange,
+  it("does not draw the model itself: the 3D tab holds the fields only", () => {
+    const { root, session } = mount(stage(), {
+      modelBytes: MODEL,
+      environmentBytes: null,
     });
+
+    expect(root.contains(session.element)).toBe(false);
+    expect(root.querySelector("wuik-viewport-3d, canvas")).toBeNull();
+  });
+
+  it("commits a Camera Near edit on blur and updates the stage", () => {
+    const loadedStage = stage();
+    const { root, pushed } = mount(loadedStage);
 
     const near = root.querySelector<HTMLInputElement>(
       '[data-field="bgDef.near"]',
@@ -155,14 +186,26 @@ describe("renderModelEditor — always-visible fields", () => {
     blur(near as HTMLInputElement, "2.5");
 
     expect(loadedStage.bgDef.near).toBe(2.5);
-    expect(onChange).toHaveBeenCalled();
+    expect(pushed).toHaveLength(1);
+  });
+
+  it("pushes nothing when a field is blurred with the value it already has", () => {
+    const loadedStage = stage({ bgDef: bgDef({ near: 1 }) });
+    const { root, pushed } = mount(loadedStage);
+
+    blur(
+      root.querySelector<HTMLInputElement>(
+        '[data-field="bgDef.near"]',
+      ) as HTMLInputElement,
+      "1",
+    );
+
+    expect(pushed).toHaveLength(0);
   });
 
   it("shows an invalid state and does not commit when a numeric field is blurred with a non-numeric value", () => {
-    const root = document.createElement("div");
-    const preview = fakeRenderPreview();
     const loadedStage = stage({ bgDef: bgDef({ near: 1 }) });
-    renderModelEditor(root, loadedStage, { renderPreview: preview.fn });
+    const { root, pushed } = mount(loadedStage);
 
     const near = root.querySelector<HTMLInputElement>(
       '[data-field="bgDef.near"]',
@@ -171,15 +214,17 @@ describe("renderModelEditor — always-visible fields", () => {
 
     expect(loadedStage.bgDef.near).toBe(1);
     expect(near?.classList.contains("is-invalid")).toBe(true);
+    expect(pushed).toHaveLength(0);
   });
 
   it("commits a Camera Near/Far/fov edit into the live preview's updateCamera, without remounting", () => {
-    const root = document.createElement("div");
-    const preview = fakeRenderPreview();
     const loadedStage = stage({
       bgDef: bgDef({ modelFile: "stage.glb", near: 1, far: 5000, fov: 60 }),
     });
-    renderModelEditor(root, loadedStage, { renderPreview: preview.fn });
+    const { root, preview } = mount(loadedStage, {
+      modelBytes: MODEL,
+      environmentBytes: null,
+    });
     expect(preview.fn).toHaveBeenCalledTimes(1);
     const handle = preview.handles[0];
 
@@ -188,7 +233,7 @@ describe("renderModelEditor — always-visible fields", () => {
     );
     blur(near as HTMLInputElement, "2");
 
-    expect(handle.updateCamera).toHaveBeenCalledWith({
+    expect(handle?.updateCamera).toHaveBeenCalledWith({
       fov: 60,
       near: 2,
       far: 5000,
@@ -197,10 +242,11 @@ describe("renderModelEditor — always-visible fields", () => {
   });
 
   it("commits a Camera Y Shift edit without touching the preview", () => {
-    const root = document.createElement("div");
-    const preview = fakeRenderPreview();
     const loadedStage = stage({ bgDef: bgDef({ modelFile: "stage.glb" }) });
-    renderModelEditor(root, loadedStage, { renderPreview: preview.fn });
+    const { root, preview } = mount(loadedStage, {
+      modelBytes: MODEL,
+      environmentBytes: null,
+    });
     const handle = preview.handles[0];
 
     const yShift = root.querySelector<HTMLInputElement>(
@@ -209,14 +255,15 @@ describe("renderModelEditor — always-visible fields", () => {
     blur(yShift as HTMLInputElement, "7");
 
     expect(loadedStage.bgDef.yShift).toBe(7);
-    expect(handle.updateCamera).not.toHaveBeenCalled();
+    expect(handle?.updateCamera).not.toHaveBeenCalled();
   });
 
   it("commits a Scaling or PlayerStartZ edit without touching the preview", () => {
-    const root = document.createElement("div");
-    const preview = fakeRenderPreview();
     const loadedStage = stage({ bgDef: bgDef({ modelFile: "stage.glb" }) });
-    renderModelEditor(root, loadedStage, { renderPreview: preview.fn });
+    const { root, preview } = mount(loadedStage, {
+      modelBytes: MODEL,
+      environmentBytes: null,
+    });
     const handle = preview.handles[0];
 
     const topZ = root.querySelector<HTMLInputElement>(
@@ -230,19 +277,15 @@ describe("renderModelEditor — always-visible fields", () => {
 
     expect(loadedStage.scaling.topZ).toBe(42);
     expect(loadedStage.playerStartZ.p3).toBe(9);
-    expect(handle.updateTransform).not.toHaveBeenCalled();
-    expect(handle.updateCamera).not.toHaveBeenCalled();
+    expect(handle?.updateTransform).not.toHaveBeenCalled();
+    expect(handle?.updateCamera).not.toHaveBeenCalled();
   });
 });
 
 describe("renderModelEditor — model file assignment", () => {
-  it("shows a neutral re-select notice when the stage already references a model that hasn't been picked this session", () => {
-    const root = document.createElement("div");
-    const preview = fakeRenderPreview();
-    renderModelEditor(
-      root,
+  it("shows a neutral re-select notice when the stage references a model that was not found", () => {
+    const { root } = mount(
       stage({ bgDef: bgDef({ modelFile: "hero-stage.glb" }) }),
-      { renderPreview: preview.fn },
     );
 
     const reference = root.querySelector(".model-editor__asset-reference");
@@ -251,16 +294,23 @@ describe("renderModelEditor — model file assignment", () => {
     expect(reference?.textContent?.toLowerCase()).not.toContain("error");
   });
 
-  it("assigning a model file reads its bytes, sets the reference, remounts the preview, and reveals placement fields", async () => {
-    const root = document.createElement("div");
-    const preview = fakeRenderPreview();
+  it("shows the placement fields at once for a model the folder gave", () => {
+    const { root } = mount(
+      stage({ bgDef: bgDef({ modelFile: "hero-stage.glb" }) }),
+      { modelBytes: MODEL, environmentBytes: null },
+    );
+
+    expect(root.querySelector('[data-field="model.offsetX"]')).not.toBeNull();
+    expect(
+      root.querySelector(".model-editor__asset-reference")?.textContent,
+    ).toContain("Assigned: hero-stage.glb");
+  });
+
+  it("assigning a model file reads its bytes, sets the reference, mounts it in the session, and reveals placement fields", async () => {
     const loadedStage = stage();
     const readFileBytes = vi.fn().mockResolvedValue(new Uint8Array([1, 2]));
-    const onChange = vi.fn();
-    renderModelEditor(root, loadedStage, {
-      renderPreview: preview.fn,
+    const { root, preview, session, pushed } = mount(loadedStage, NO_ASSETS, {
       readFileBytes,
-      onChange,
     });
 
     const dropZone = root.querySelector(
@@ -273,53 +323,23 @@ describe("renderModelEditor — model file assignment", () => {
     });
 
     expect(loadedStage.bgDef.modelFile).toBe("hero-stage.glb");
-    expect(onChange).toHaveBeenCalled();
-    // A structural change (assign) does remount the preview: called once at
-    // mount (input null) and once more with the newly assigned bytes.
+    expect(pushed).toHaveLength(1);
+    expect(session.modelBytes).toEqual(new Uint8Array([1, 2]));
+    // Mounted once with the session (no model), once with the new bytes: no third time for the same edit.
     expect(preview.fn).toHaveBeenCalledTimes(2);
     expect(preview.calls[1]).toMatchObject({
       input: { modelBytes: new Uint8Array([1, 2]), environmentBytes: null },
     });
+    expect(root.querySelector('[data-field="model.offsetX"]')).not.toBeNull();
   });
 
-  it("reveals Offset/Scale/Environment Intensity fields only after a model is assigned this session", async () => {
-    const root = document.createElement("div");
-    const preview = fakeRenderPreview();
+  it("committing an Offset/Scale edit pushes into the live preview's updateTransform, without remounting", () => {
     const loadedStage = stage();
-    const readFileBytes = vi.fn().mockResolvedValue(new Uint8Array([1]));
-    renderModelEditor(root, loadedStage, {
-      renderPreview: preview.fn,
-      readFileBytes,
+    const { root, preview } = mount(loadedStage, {
+      modelBytes: MODEL,
+      environmentBytes: null,
     });
-    expect(root.querySelector('[data-field="model.offsetX"]')).toBeNull();
-
-    const dropZone = root.querySelector(
-      ".model-editor__model .model-editor__drop-zone",
-    ) as Element;
-    selectFile(dropZone, new File(["x"], "hero-stage.glb"));
-    await vi.waitFor(() => {
-      expect(root.querySelector('[data-field="model.offsetX"]')).not.toBeNull();
-    });
-  });
-
-  it("committing an Offset/Scale edit pushes into the live preview's updateTransform, without remounting", async () => {
-    const root = document.createElement("div");
-    const preview = fakeRenderPreview();
-    const loadedStage = stage();
-    const readFileBytes = vi.fn().mockResolvedValue(new Uint8Array([1]));
-    renderModelEditor(root, loadedStage, {
-      renderPreview: preview.fn,
-      readFileBytes,
-    });
-    const dropZone = root.querySelector(
-      ".model-editor__model .model-editor__drop-zone",
-    ) as Element;
-    selectFile(dropZone, new File(["x"], "hero-stage.glb"));
-    await vi.waitFor(() => {
-      expect(preview.fn).toHaveBeenCalledTimes(2);
-    });
-    const handle = preview.handles[1];
-    const callsAfterAssign = preview.fn.mock.calls.length;
+    const handle = preview.handles[0];
 
     const offsetX = root.querySelector<HTMLInputElement>(
       '[data-field="model.offsetX"]',
@@ -327,21 +347,22 @@ describe("renderModelEditor — model file assignment", () => {
     blur(offsetX as HTMLInputElement, "5");
 
     expect(loadedStage.model.offsetX).toBe(5);
-    expect(handle.updateTransform).toHaveBeenCalledWith({
+    expect(handle?.updateTransform).toHaveBeenCalledWith({
       position: [5, 0, 0],
       scale: [1, 1, 1],
     });
-    expect(preview.fn).toHaveBeenCalledTimes(callsAfterAssign); // no remount
+    expect(preview.fn).toHaveBeenCalledTimes(1); // no remount
   });
 
-  it("removing an assigned model requires an inline confirm step, then clears only the reference", async () => {
-    const root = document.createElement("div");
-    const preview = fakeRenderPreview();
+  it("removing an assigned model requires an inline confirm step, then clears only the reference", () => {
     const loadedStage = stage({
       bgDef: bgDef({ modelFile: "hero-stage.glb" }),
       model: model({ offsetX: 9 }),
     });
-    renderModelEditor(root, loadedStage, { renderPreview: preview.fn });
+    const { root, session } = mount(loadedStage, {
+      modelBytes: MODEL,
+      environmentBytes: null,
+    });
 
     const removeButton = root.querySelector<HTMLElement>(
       '.model-editor__model [data-action="remove-model"]',
@@ -362,17 +383,16 @@ describe("renderModelEditor — model file assignment", () => {
     confirmButton?.dispatchEvent(new MouseEvent("click"));
 
     expect(loadedStage.bgDef.modelFile).toBe("");
+    expect(session.modelBytes).toBeNull();
     // Placement values are preserved, per .vibe/decisions/004 point 3.
     expect(loadedStage.model.offsetX).toBe(9);
   });
 
   it("cancelling a remove leaves the reference untouched", () => {
-    const root = document.createElement("div");
-    const preview = fakeRenderPreview();
     const loadedStage = stage({
       bgDef: bgDef({ modelFile: "hero-stage.glb" }),
     });
-    renderModelEditor(root, loadedStage, { renderPreview: preview.fn });
+    const { root, pushed } = mount(loadedStage);
 
     const removeButton = root.querySelector<HTMLElement>(
       '.model-editor__model [data-action="remove-model"]',
@@ -384,6 +404,7 @@ describe("renderModelEditor — model file assignment", () => {
     cancelButton?.dispatchEvent(new MouseEvent("click"));
 
     expect(loadedStage.bgDef.modelFile).toBe("hero-stage.glb");
+    expect(pushed).toHaveLength(0);
     expect(
       root.querySelector('.model-editor__model [data-action="remove-model"]'),
     ).not.toBeNull();
@@ -392,25 +413,15 @@ describe("renderModelEditor — model file assignment", () => {
 
 describe("renderModelEditor — lighting (.hdr) assignment", () => {
   it("assigning a lighting file sets the reference and remounts the preview with the environment bytes", async () => {
-    const root = document.createElement("div");
-    const preview = fakeRenderPreview();
     const loadedStage = stage({
       bgDef: bgDef({ modelFile: "hero-stage.glb" }),
     });
-    const readFileBytes = vi
-      .fn()
-      .mockResolvedValueOnce(new Uint8Array([1]))
-      .mockResolvedValueOnce(new Uint8Array([2]));
-    renderModelEditor(root, loadedStage, {
-      renderPreview: preview.fn,
-      readFileBytes,
-    });
-
-    const modelDropZone = root.querySelector(
-      ".model-editor__model .model-editor__drop-zone",
-    ) as Element;
-    selectFile(modelDropZone, new File(["x"], "hero-stage.glb"));
-    await vi.waitFor(() => expect(preview.fn).toHaveBeenCalledTimes(2));
+    const readFileBytes = vi.fn().mockResolvedValueOnce(new Uint8Array([2]));
+    const { root, preview } = mount(
+      loadedStage,
+      { modelBytes: new Uint8Array([1]), environmentBytes: null },
+      { readFileBytes },
+    );
 
     const envDropZone = root.querySelector(
       ".model-editor__environment .model-editor__drop-zone",
@@ -419,8 +430,9 @@ describe("renderModelEditor — lighting (.hdr) assignment", () => {
     await vi.waitFor(() => {
       expect(loadedStage.model.environment).toBe("sunset.hdr");
     });
-    expect(preview.fn).toHaveBeenCalledTimes(3);
-    expect(preview.calls[2]).toMatchObject({
+
+    expect(preview.fn).toHaveBeenCalledTimes(2);
+    expect(preview.calls[1]).toMatchObject({
       input: {
         modelBytes: new Uint8Array([1]),
         environmentBytes: new Uint8Array([2]),
@@ -429,13 +441,14 @@ describe("renderModelEditor — lighting (.hdr) assignment", () => {
   });
 
   it("removing a lighting file requires an inline confirm step, then clears only its reference", () => {
-    const root = document.createElement("div");
-    const preview = fakeRenderPreview();
     const loadedStage = stage({
       bgDef: bgDef({ modelFile: "hero-stage.glb" }),
       model: model({ environment: "sunset.hdr" }),
     });
-    renderModelEditor(root, loadedStage, { renderPreview: preview.fn });
+    const { root, session } = mount(loadedStage, {
+      modelBytes: MODEL,
+      environmentBytes: SKY,
+    });
 
     const removeButton = root.querySelector<HTMLElement>(
       '.model-editor__environment [data-action="remove-lighting-file"]',
@@ -447,26 +460,246 @@ describe("renderModelEditor — lighting (.hdr) assignment", () => {
     confirmButton?.dispatchEvent(new MouseEvent("click"));
 
     expect(loadedStage.model.environment).toBe("");
+    expect(session.environmentBytes).toBeNull();
+    expect(session.modelBytes).toBe(MODEL);
   });
 });
 
-describe("renderModelEditor — switching documents on the same root", () => {
-  it("discards the previous document's session and starts fresh when called again with a different stage", async () => {
-    const root = document.createElement("div");
-    const preview = fakeRenderPreview();
-    const firstStage = stage({ bgDef: bgDef({ modelFile: "first.glb" }) });
-    renderModelEditor(root, firstStage, { renderPreview: preview.fn });
-    expect(preview.fn).toHaveBeenCalledTimes(1);
+describe("renderModelEditor — undo and redo (backlog item 019)", () => {
+  it("undoes and redoes a placement edit in one step: the stage, the field and the drawn model", () => {
+    const loadedStage = stage({ model: model({ offsetX: 2 }) });
+    const { root, preview, history } = mount(loadedStage, {
+      modelBytes: MODEL,
+      environmentBytes: null,
+    });
+    const handle = preview.handles[0];
+    const offsetX = () =>
+      root.querySelector<HTMLInputElement>('[data-field="model.offsetX"]');
+    blur(offsetX() as HTMLInputElement, "8");
 
-    const secondStage = stage();
-    renderModelEditor(root, secondStage, { renderPreview: preview.fn });
+    history.undo();
 
-    // Torn down the first session's preview (input null) and mounted a
-    // fresh one for the new, unrelated document.
-    expect(preview.fn).toHaveBeenCalledTimes(3);
-    expect(preview.calls[1]).toMatchObject({ input: null });
-    expect(preview.calls[2]).toMatchObject({ input: null });
-    expect(root.querySelector(".model-editor__asset-reference")).toBeNull();
+    expect(loadedStage.model.offsetX).toBe(2);
+    expect(offsetX()?.value).toBe("2");
+    expect(handle?.updateTransform).toHaveBeenLastCalledWith({
+      position: [2, 0, 0],
+      scale: [1, 1, 1],
+    });
+    expect(history.canUndo).toBe(false);
+
+    history.redo();
+
+    expect(loadedStage.model.offsetX).toBe(8);
+    expect(offsetX()?.value).toBe("8");
+    expect(handle?.updateTransform).toHaveBeenLastCalledWith({
+      position: [8, 0, 0],
+      scale: [1, 1, 1],
+    });
+  });
+
+  it("undoes and redoes a camera edit in one step, and the drawn camera follows", () => {
+    const loadedStage = stage({
+      bgDef: bgDef({ near: 1, far: 5000, fov: 60 }),
+    });
+    const { root, preview, history } = mount(loadedStage, {
+      modelBytes: MODEL,
+      environmentBytes: null,
+    });
+    const handle = preview.handles[0];
+    blur(
+      root.querySelector<HTMLInputElement>(
+        '[data-field="bgDef.fov"]',
+      ) as HTMLInputElement,
+      "90",
+    );
+
+    history.undo();
+
+    expect(loadedStage.bgDef.fov).toBe(60);
+    expect(handle?.updateCamera).toHaveBeenLastCalledWith({
+      fov: 60,
+      near: 1,
+      far: 5000,
+    });
+    history.redo();
+    expect(loadedStage.bgDef.fov).toBe(90);
+  });
+
+  it("undoes a scaling edit and a player's start depth, each as its own step", () => {
+    const loadedStage = stage();
+    const { root, history } = mount(loadedStage);
+    blur(
+      root.querySelector<HTMLInputElement>(
+        '[data-field="scaling.topZ"]',
+      ) as HTMLInputElement,
+      "42",
+    );
+    blur(
+      root.querySelector<HTMLInputElement>(
+        '[data-field="playerStartZ.p3"]',
+      ) as HTMLInputElement,
+      "9",
+    );
+
+    history.undo();
+    expect(loadedStage.playerStartZ.p3).toBe(0);
+    expect(loadedStage.scaling.topZ).toBe(42);
+    history.undo();
+    expect(loadedStage.scaling.topZ).toBe(0);
+  });
+
+  it("keeps two different fields as two steps", () => {
+    const loadedStage = stage({ bgDef: bgDef({ near: 1, far: 5000 }) });
+    const { root, history } = mount(loadedStage);
+    blur(
+      root.querySelector<HTMLInputElement>(
+        '[data-field="bgDef.near"]',
+      ) as HTMLInputElement,
+      "2",
+    );
+    blur(
+      root.querySelector<HTMLInputElement>(
+        '[data-field="bgDef.far"]',
+      ) as HTMLInputElement,
+      "9000",
+    );
+
+    history.undo();
+
+    expect(loadedStage.bgDef.far).toBe(5000);
+    expect(loadedStage.bgDef.near).toBe(2);
+  });
+
+  it("undoes the assignment of a model in one step: the reference, the drawn model and the fields go back", async () => {
+    const loadedStage = stage();
+    const readFileBytes = vi.fn().mockResolvedValue(new Uint8Array([1, 2]));
+    const { root, session, history } = mount(loadedStage, NO_ASSETS, {
+      readFileBytes,
+    });
+    selectFile(
+      root.querySelector(
+        ".model-editor__model .model-editor__drop-zone",
+      ) as Element,
+      new File(["x"], "hero-stage.glb"),
+    );
+    await vi.waitFor(() => {
+      expect(session.modelBytes).not.toBeNull();
+    });
+
+    history.undo();
+
+    expect(loadedStage.bgDef.modelFile).toBe("");
+    expect(session.modelBytes).toBeNull();
+    expect(root.querySelector('[data-field="model.offsetX"]')).toBeNull();
+    expect(history.canUndo).toBe(false);
+
+    history.redo();
+
+    expect(loadedStage.bgDef.modelFile).toBe("hero-stage.glb");
+    expect(session.modelBytes).toEqual(new Uint8Array([1, 2]));
+    expect(root.querySelector('[data-field="model.offsetX"]')).not.toBeNull();
+  });
+
+  it("undoes the removal of a model, with the file it had", () => {
+    const loadedStage = stage({
+      bgDef: bgDef({ modelFile: "hero-stage.glb" }),
+    });
+    const { root, session, history } = mount(loadedStage, {
+      modelBytes: MODEL,
+      environmentBytes: null,
+    });
+    root
+      .querySelector<HTMLElement>(
+        '.model-editor__model [data-action="remove-model"]',
+      )
+      ?.dispatchEvent(new MouseEvent("click"));
+    root
+      .querySelector<HTMLElement>(
+        '.model-editor__model [data-action="confirm-remove-model"]',
+      )
+      ?.dispatchEvent(new MouseEvent("click"));
+    expect(session.modelBytes).toBeNull();
+
+    history.undo();
+
+    expect(loadedStage.bgDef.modelFile).toBe("hero-stage.glb");
+    expect(session.modelBytes).toBe(MODEL);
+    expect(root.querySelector('[data-field="model.offsetX"]')).not.toBeNull();
+  });
+
+  it("undoes the assignment and the removal of a lighting file", async () => {
+    const loadedStage = stage({
+      bgDef: bgDef({ modelFile: "hero-stage.glb" }),
+    });
+    const readFileBytes = vi.fn().mockResolvedValue(SKY);
+    const { root, session, history } = mount(
+      loadedStage,
+      { modelBytes: MODEL, environmentBytes: null },
+      { readFileBytes },
+    );
+    selectFile(
+      root.querySelector(
+        ".model-editor__environment .model-editor__drop-zone",
+      ) as Element,
+      new File(["y"], "sunset.hdr"),
+    );
+    await vi.waitFor(() => {
+      expect(session.environmentBytes).toBe(SKY);
+    });
+    root
+      .querySelector<HTMLElement>(
+        '.model-editor__environment [data-action="remove-lighting-file"]',
+      )
+      ?.dispatchEvent(new MouseEvent("click"));
+    root
+      .querySelector<HTMLElement>(
+        '.model-editor__environment [data-action="confirm-remove-lighting-file"]',
+      )
+      ?.dispatchEvent(new MouseEvent("click"));
+    expect(loadedStage.model.environment).toBe("");
+
+    history.undo();
+    expect(loadedStage.model.environment).toBe("sunset.hdr");
+    expect(session.environmentBytes).toBe(SKY);
+
+    history.undo();
+    expect(loadedStage.model.environment).toBe("");
+    expect(session.environmentBytes).toBeNull();
+  });
+
+  it("shows the undone value in the field that is on the screen when the panel was rebuilt in between", async () => {
+    const loadedStage = stage({
+      bgDef: bgDef({ modelFile: "hero-stage.glb" }),
+      model: model({ offsetX: 2 }),
+    });
+    const { root, history } = mount(loadedStage, {
+      modelBytes: MODEL,
+      environmentBytes: null,
+    });
+    blur(
+      root.querySelector<HTMLInputElement>(
+        '[data-field="model.offsetX"]',
+      ) as HTMLInputElement,
+      "8",
+    );
+    root
+      .querySelector<HTMLElement>(
+        '.model-editor__model [data-action="remove-model"]',
+      )
+      ?.dispatchEvent(new MouseEvent("click"));
+    root
+      .querySelector<HTMLElement>(
+        '.model-editor__model [data-action="confirm-remove-model"]',
+      )
+      ?.dispatchEvent(new MouseEvent("click"));
+
+    history.undo(); // the model is back, the panel was rebuilt
+    history.undo(); // the offset goes back to 2
+
+    const offsetX = root.querySelector<HTMLInputElement>(
+      '[data-field="model.offsetX"]',
+    );
+    expect(offsetX?.value).toBe("2");
   });
 });
 
@@ -474,19 +707,15 @@ describe("renderModelEditor — localized rendering (backlog item 010)", () => {
   it("re-invoking on a locale change renders every heading/label in French without remounting the live preview", async () => {
     const i18n = await initAppI18n();
     await i18n.changeLanguage("fr");
-    const root = document.createElement("div");
-    const preview = fakeRenderPreview();
     const theStage = stage();
-
-    renderModelEditor(root, theStage, { renderPreview: preview.fn });
+    const { root, preview, session } = mount(theStage);
     expect(preview.fn).toHaveBeenCalledTimes(1);
 
-    // Same root, same stage reference: the caller's own onLocaleChange
-    // subscription just re-invokes this exact call, mirroring every other
-    // full-list-rebuild trigger this session already reuses (see
-    // .vibe/decisions/008). The existing session/preview must survive
+    // Same root, same session: the caller's own onLocaleChange subscription
+    // just re-invokes this call, mirroring every other full-list-rebuild
+    // trigger (see .vibe/decisions/008). The live preview must survive
     // untouched -- only the static panels rebuild.
-    renderModelEditor(root, theStage, { renderPreview: preview.fn });
+    renderModelEditor(root, theStage, session);
 
     const headings = Array.from(root.querySelectorAll("h2")).map(
       (h) => h.textContent,
@@ -498,7 +727,6 @@ describe("renderModelEditor — localized rendering (backlog item 010)", () => {
       "Mise à l'échelle en perspective",
       "Profondeur de départ des joueurs",
     ]);
-    // No fresh/torn-down preview mount was triggered by the second call.
     expect(preview.fn).toHaveBeenCalledTimes(1);
 
     await i18n.changeLanguage("en");

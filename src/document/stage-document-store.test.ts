@@ -65,6 +65,8 @@ function loaded(fileName: string, spriteFile = "stage0.sff") {
     sffFileName: spriteFile,
     sffRelativePath: spriteFile,
     sffBytes: new Uint8Array([2]),
+    modelBytes: null,
+    environmentBytes: null,
   };
 }
 

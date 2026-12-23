@@ -22,3 +22,6 @@ status: accepted
 - **Auto-resolving an already-referenced model/`.hdr` from the originally loaded folder**, mirroring the read-only viewer exactly: rejected for this item — the folder file list isn't currently threaded through to the editor screens post-mount, and doing so is a separate, non-trivial plumbing change with its own blast radius across every screen `mountDocument` wires up.
 - **Clearing Offset/Scale/other 3D fields back to zero when the model/`.hdr` reference is removed**: rejected per the UI/UX consultation — would silently discard tuned values a user may want to keep for when a model is reassigned.
 - **Validating that a re-selected file's name matches the stage's stored reference**: rejected as scope creep beyond this item's acceptance criteria and inconsistent with how sprite references are already trusted from user selection elsewhere in this app.
+
+**Update, backlog item 019 (decision 015).** Point 2 no longer holds for a stage opened from a folder: the model and `.hdr` the stage names are read from that folder. The preview moved from the 3D tab to the middle of the editor and is owned by a `ModelSession`; points 1, 3 to 7 hold. Model edits are undoable.
+

@@ -8,11 +8,12 @@
 // drawing here is the viewer's drawing. This file is this app's own, adapted
 // from the viewer's `background-preview.ts`: it draws once (tick 0, no
 // playback, no camera drag), draws again after every edit, picks an element
-// by a click, and outlines the selected one.
+// by a click, and outlines every selected one. A 3D stage's model is drawn
+// behind the canvas, from the `ModelLayer` it is given (the 3D tab changes
+// what that holds); the canvas then paints the 2D layers over it.
 //
-// shortcut: a 3D stage's model is not drawn here (its own live preview is in
-// the 3D section) and animation does not play; upgrade when the editor needs
-// to judge timing or a model against the 2D layers.
+// shortcut: animation does not play; upgrade when the editor needs to judge
+// timing against the 2D layers.
 import { onLocaleChange, t } from "../i18n/i18n.ts";
 import {
   type WasmBridgeOptions,
@@ -23,7 +24,7 @@ import {
   resolveSpritePixels as defaultResolveSpritePixels,
   setStageSprites as defaultSetStageSprites,
 } from "../wasm/bridge.ts";
-import type { DrawnLayer, Sprite, StageData } from "../wasm/types.ts";
+import type { BGCamera, DrawnLayer, Sprite, StageData } from "../wasm/types.ts";
 import { GAME_VIEW, canvasFactor } from "./background-camera.ts";
 import {
   type DrawCommand,
@@ -55,19 +56,28 @@ export interface StagePreviewOptions {
   drawComposition?: (
     canvas: HTMLCanvasElement,
     plan: DrawCommand[],
-    selectedElementIndex: number | null,
+    selectedElementIndices: readonly number[],
     hasModelLayer: boolean,
   ) => void;
+  /** The 3D model drawn behind the canvas, for a stage that has one. */
+  model?: ModelLayer;
   /** Called with the element index when the user clicks an element on the stage. */
   onSelect?: (index: number) => void;
-  /** Opens the section where a 3D stage's model is shown (its live preview lives there). */
+  /** Opens the section where a 3D stage's model file is chosen, when the folder did not give it. */
   onOpenModelSection?: () => void;
+}
+
+/** What the stage preview needs of a 3D model: where it is drawn, and whether there is one to draw (read at every draw, the 3D tab may give or take the model away). */
+export interface ModelLayer {
+  readonly element: HTMLElement;
+  readonly modelBytes: Uint8Array | null;
 }
 
 export interface StagePreviewHandle {
   /** Draws again from the stage as it is now (call after every edit). */
   refresh(): void;
-  setSelected(index: number | null): void;
+  /** The elements to outline, by index. */
+  setSelected(indices: readonly number[]): void;
   setVisibility(visibility: LayerVisibility): void;
   /** Resolves when every draw asked for so far is on the canvas. */
   idle(): Promise<void>;
@@ -100,36 +110,52 @@ export function renderStagePreview(
   modelButton.hidden = true;
   modelButton.addEventListener("click", () => options.onOpenModelSection?.());
   note.append(noteText, modelButton);
+  // The box the stage is drawn in, of the canvas's own shape: the 3D model's
+  // layer behind, the canvas over it.
+  const stack = document.createElement("div");
+  stack.className = "stage-preview__stack";
   const canvas = document.createElement("canvas");
   canvas.className = "stage-preview__canvas";
   canvas.setAttribute("role", "img");
-  root.append(canvas, note);
+  if (options.model) stack.append(options.model.element);
+  stack.append(canvas);
+  root.append(stack, note);
 
   let spriteMeta = new Map<string, Sprite>();
   const pixels = new Map<string, ResolvedSpritePixels>();
   let layers: readonly DrawnLayer[] = [];
   let plan: DrawCommand[] = [];
-  let selected: number | null = null;
+  let selected: readonly number[] = [];
   let visibility: LayerVisibility = INITIAL_VISIBILITY;
   let handle: number | null = null;
   let disposed = false;
   let sheetLoaded = sffBytes === null;
 
+  /** Whether a 3D model is drawn now: the stage names one and its file is held. */
+  function hasModelLayer(): boolean {
+    return options.model !== undefined && options.model.modelBytes !== null;
+  }
+
   function showNote(): void {
     const noElements = (stage.elements ?? []).length === 0;
     const has3dModel = stage.bgDef.modelFile !== "";
+    const modelShown = hasModelLayer();
+    const nothingToShow = noElements && !modelShown;
+    if (options.model) options.model.element.hidden = !modelShown;
+    stack.hidden = nothingToShow;
+    stack.classList.toggle("stage-preview__stack--model", modelShown);
     canvas.hidden = noElements;
-    note.hidden = !noElements;
+    note.hidden = !nothingToShow;
     modelButton.hidden = !(has3dModel && options.onOpenModelSection);
     modelButton.textContent = t(
       "stagePreview.openModel",
       "Open the 3D section",
     );
-    if (!noElements) return;
+    if (!nothingToShow) return;
     noteText.textContent = has3dModel
       ? t(
           "stagePreview.model",
-          "This stage is a 3D model: see it in the 3D section. It has no 2D layer to draw here.",
+          "This stage is a 3D model, and its file was not in the folder. Select it in the 3D section to see it here.",
         )
       : t(
           "stagePreview.empty",
@@ -194,6 +220,12 @@ export function renderStagePreview(
     });
   }
 
+  /** The camera the module places the layers for: a 3D stage's 2D layers stay on the origin, its model has a camera of its own (as in the viewer). */
+  function layersCamera(): BGCamera {
+    if (hasModelLayer()) return { x: 0, y: 0, zoom: 1 };
+    return moduleCamera(stage, { x: 0, y: 0 });
+  }
+
   /** Gives the module the stage as it is now; frees the previous one only once the new one answers. */
   async function placeLayers(): Promise<void> {
     const opened = await openStage(stage, options.bridgeOptions);
@@ -213,7 +245,7 @@ export function renderStagePreview(
     const drawn = await drawStage(
       opened.handle,
       0,
-      moduleCamera(stage, { x: 0, y: 0 }),
+      layersCamera(),
       GAME_VIEW,
       options.bridgeOptions,
     );
@@ -223,8 +255,10 @@ export function renderStagePreview(
 
   function showNothingDrawn(): void {
     if ((stage.elements ?? []).length === 0) return;
-    const nothing = plan.length === 0;
+    // A model drawn behind the canvas is something to see, whatever the 2D layers place.
+    const nothing = plan.length === 0 && !hasModelLayer();
     note.hidden = !nothing;
+    stack.hidden = nothing;
     canvas.hidden = nothing;
     if (nothing) {
       modelButton.hidden = true;
@@ -248,7 +282,7 @@ export function renderStagePreview(
       canvas.width = width;
       canvas.height = height;
     }
-    drawComposition(canvas, plan, selected, false);
+    drawComposition(canvas, plan, selected, hasModelLayer());
     showNothingDrawn();
   }
 
@@ -282,7 +316,24 @@ export function renderStagePreview(
     })();
   }
 
-  canvas.addEventListener("click", (event) => {
+  // A click anywhere in the box picks the element under it (the canvas may
+  // let the pointer through to the model behind it, which turns on a drag):
+  // the click that ends a drag moves the model and picks nothing.
+  const DRAG_DISTANCE = 4;
+  let pressedAt: { x: number; y: number } | null = null;
+  stack.addEventListener("pointerdown", (event) => {
+    pressedAt = { x: event.clientX, y: event.clientY };
+  });
+  stack.addEventListener("click", (event) => {
+    const start = pressedAt;
+    pressedAt = null;
+    if (start !== null) {
+      const moved = Math.hypot(
+        event.clientX - start.x,
+        event.clientY - start.y,
+      );
+      if (moved > DRAG_DISTANCE) return;
+    }
     const point = canvasPointFromClient(
       canvas.getBoundingClientRect(),
       canvas.width,
@@ -307,7 +358,7 @@ export function renderStagePreview(
     refresh: schedule,
     setSelected(index) {
       selected = index;
-      if (!disposed) drawComposition(canvas, plan, selected, false);
+      if (!disposed) drawComposition(canvas, plan, selected, hasModelLayer());
     },
     setVisibility(next) {
       visibility = next;

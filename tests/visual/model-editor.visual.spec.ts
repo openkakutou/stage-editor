@@ -4,11 +4,12 @@ import { waitForVisualReady } from "@openkakutou/web-ui-kit/testing/visual-prese
 import { expect, test } from "@playwright/test";
 
 /**
- * Baseline screenshots of the 3D model editor's real, `three`-rendered live
- * preview (backlog item 011) — the only pixel-level rendering surface this
- * app has (see .vibe/decisions/009). Driven through the app's real New
- * Stage Wizard and the model editor's own file-drop-zone, not a synthetic
- * bypass, against a real, vendored, MIT-licensed `.glb` fixture (see
+ * Baseline screenshots of the 3D model's real, `three`-rendered live preview
+ * (backlog item 011) — the only pixel-level rendering surface this app has
+ * (see .vibe/decisions/009) — as drawn in the middle of the editor since
+ * backlog item 019 (it was in the 3D tab before). Driven through the app's
+ * real New Stage Wizard and the model editor's own file-drop-zone, not a
+ * synthetic bypass, against a real, vendored, MIT-licensed `.glb` fixture (see
  * `tests/visual/fixtures/README.md`) reused verbatim from the sibling
  * `stage-viewer-web` repo's own equivalent, already-shipped test.
  */
@@ -22,9 +23,11 @@ const FIXTURE_MODEL = path.join(
 async function createBlankStageWithModel(
   page: import("@playwright/test").Page,
 ): Promise<void> {
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   await page.locator('[data-action="new-stage-blank"]').click();
-  // The model editor lives in the workspace's "3D" section.
+  // The model editor's fields live in the workspace's "3D" section; the
+  // model itself is drawn in the middle, in place of the stage's message.
   await page.getByRole("tab", { name: "3D" }).click();
 
   // Scoped to the model panel specifically -- the 3D Lighting panel right
@@ -42,7 +45,7 @@ test("freshly-assigned model at its default placement matches its baseline", asy
 }) => {
   await createBlankStageWithModel(page);
 
-  const preview = page.locator(".model-editor__preview");
+  const preview = page.locator(".stage-preview__stack");
   await expect(preview).toBeVisible();
   await expect(preview.locator(".model-preview__canvas")).toBeVisible();
 
@@ -55,7 +58,7 @@ test("preview after a committed Offset field edit matches its baseline", async (
 }) => {
   await createBlankStageWithModel(page);
 
-  const preview = page.locator(".model-editor__preview");
+  const preview = page.locator(".stage-preview__stack");
   await expect(preview.locator(".model-preview__canvas")).toBeVisible();
 
   // Offset X, Y, Z and every Scale/Camera Near/Far/fov field all route

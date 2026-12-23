@@ -10,16 +10,18 @@ import {
   hasUnsavedStageChanges,
   resetStageDocumentForTests,
 } from "./document/stage-document-store.ts";
+import type { LoadedModel } from "./editor/model-preview.ts";
 import { initAppI18n } from "./i18n/i18n.ts";
 import { renderApp } from "./main.ts";
 import { appShortcutManager } from "./shortcuts/app-shortcut-manager.ts";
+import { defaultDrawComposition } from "./viewer/canvas-draw.ts";
 import { resetWasmBridgeForTests } from "./wasm/bridge.ts";
 import type { WasmBridgeOptions } from "./wasm/bridge.ts";
 
 // jsdom has no 2D canvas: the stage drawing (viewer/canvas-draw.ts, checked in
 // a real browser by the visual suite) is replaced by a no-op here.
 vi.mock("./viewer/canvas-draw.ts", () => ({
-  defaultDrawComposition: () => {},
+  defaultDrawComposition: vi.fn(),
 }));
 
 const publicWasmDir = path.resolve(import.meta.dirname, "..", "public", "wasm");
@@ -64,11 +66,15 @@ async function selectFolder(root: HTMLElement, files: File[]): Promise<void> {
       },
     }),
   );
-  await vi.waitFor(() => {
-    const status = root.querySelector('.stage-file-input [role="status"]');
-    if (status?.textContent?.includes("Reading"))
-      throw new Error("still loading");
-  });
+  // The first load of a run starts the WASM module: slower than vitest's 1 s default when the machine is busy.
+  await vi.waitFor(
+    () => {
+      const status = root.querySelector('.stage-file-input [role="status"]');
+      if (status?.textContent?.includes("Reading"))
+        throw new Error("still loading");
+    },
+    { timeout: 10000 },
+  );
 }
 
 describe("renderApp", () => {
@@ -920,5 +926,207 @@ describe("renderApp — the work shell", () => {
 
     expect(rows[1]?.hasAttribute("selected")).toBe(true);
     expect(rows[0]?.hasAttribute("selected")).toBe(false);
+  });
+});
+
+describe("renderApp — the 3D model in the middle (backlog item 019)", () => {
+  const cvs2londonDef = readFileSync(
+    path.resolve(
+      import.meta.dirname,
+      "wasm",
+      "testdata",
+      "real-stages",
+      "cvs2london.def",
+    ),
+    "utf-8",
+  );
+
+  /** A renderer double that remembers whether its WebGL context was given back. */
+  function renderersThatCount() {
+    const renderers: { lost: boolean }[] = [];
+    const previewOptions = {
+      createRenderer: (canvas: HTMLCanvasElement) => {
+        const renderer = {
+          lost: false,
+          setSize: vi.fn(),
+          setPixelRatio: vi.fn(),
+          setClearColor: vi.fn(),
+          render: vi.fn(),
+          dispose: vi.fn(),
+          forceContextLoss() {
+            renderer.lost = true;
+          },
+          domElement: canvas,
+        };
+        renderers.push(renderer);
+        // biome-ignore lint/suspicious/noExplicitAny: minimal test double, not the real class
+        return renderer as any;
+      },
+      loadGLTF: async () => ({
+        scene: {
+          position: { set: vi.fn() },
+          scale: { set: vi.fn() },
+        } as unknown as LoadedModel["scene"],
+      }),
+    };
+    return { renderers, previewOptions };
+  }
+
+  function londonFolder(prefix: string, withModel: boolean): File[] {
+    const files = [
+      withRelativePath(
+        new File([cvs2londonDef], "cvs2london.def"),
+        `${prefix}/cvs2london.def`,
+      ),
+      withRelativePath(
+        new File(["sff-bytes"], "cvs2london.sff"),
+        `${prefix}/cvs2london.sff`,
+      ),
+    ];
+    if (withModel) {
+      files.push(
+        withRelativePath(
+          new File(["glb-bytes"], "cvs2london.glb"),
+          `${prefix}/cvs2london.glb`,
+        ),
+      );
+    }
+    return files;
+  }
+
+  it("draws the model of a loaded 3D stage in the middle, and the 3D tab holds the fields only", async () => {
+    resetWasmBridgeForTests();
+    resetStageDocumentForTests();
+    resetCommandStackForTests();
+    const { previewOptions } = renderersThatCount();
+    const root = document.createElement("div");
+    renderApp(root, "0.1.0", {
+      bridgeOptions: testBridgeOptions,
+      modelPreviewOptions: previewOptions,
+    });
+
+    await selectFolder(root, londonFolder("a", true));
+
+    expect(
+      root.querySelector(".workspace__stage wuik-viewport-3d"),
+    ).not.toBeNull();
+    expect(root.querySelector(".workspace__side wuik-viewport-3d")).toBeNull();
+    expect(
+      root.querySelector<HTMLElement>(".stage-preview__empty")?.hidden,
+    ).toBe(true);
+    expect(root.querySelector('[data-field="model.offsetX"]')).not.toBeNull();
+  });
+
+  it("asks for the model file in the 3D tab when the folder did not have it", async () => {
+    resetWasmBridgeForTests();
+    resetStageDocumentForTests();
+    resetCommandStackForTests();
+    const { renderers, previewOptions } = renderersThatCount();
+    const root = document.createElement("div");
+    renderApp(root, "0.1.0", {
+      bridgeOptions: testBridgeOptions,
+      modelPreviewOptions: previewOptions,
+    });
+
+    await selectFolder(root, londonFolder("a", false));
+
+    expect(root.querySelector(".stage-preview__empty")?.textContent).toMatch(
+      /select it in the 3D section/i,
+    );
+    expect(renderers).toHaveLength(0);
+  });
+
+  it("keeps one live WebGL context across ten stages opened in a row", async () => {
+    resetWasmBridgeForTests();
+    resetStageDocumentForTests();
+    resetCommandStackForTests();
+    const { renderers, previewOptions } = renderersThatCount();
+    const root = document.createElement("div");
+    renderApp(root, "0.1.0", {
+      bridgeOptions: testBridgeOptions,
+      modelPreviewOptions: previewOptions,
+    });
+    const live = () => renderers.filter((renderer) => !renderer.lost).length;
+
+    for (let opened = 1; opened <= 10; opened += 1) {
+      await selectFolder(root, londonFolder(`stage${opened}`, true));
+      await vi.waitFor(() => expect(renderers).toHaveLength(opened));
+      expect(live()).toBe(1);
+    }
+  });
+
+  it("frees every renderer but the last when stages are opened faster than a renderer is made", async () => {
+    resetWasmBridgeForTests();
+    resetStageDocumentForTests();
+    resetCommandStackForTests();
+    const { renderers, previewOptions } = renderersThatCount();
+    const root = document.createElement("div");
+    renderApp(root, "0.1.0", {
+      bridgeOptions: testBridgeOptions,
+      modelPreviewOptions: previewOptions,
+    });
+
+    for (let opened = 1; opened <= 3; opened += 1) {
+      await selectFolder(root, londonFolder(`stage${opened}`, true));
+    }
+
+    await vi.waitFor(() => expect(renderers.length).toBeGreaterThanOrEqual(1));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(renderers.filter((renderer) => !renderer.lost)).toHaveLength(1);
+  });
+
+  it("undoes and redoes a model edit from the toolbar, one step each, and the unsaved mark follows", async () => {
+    resetWasmBridgeForTests();
+    resetStageDocumentForTests();
+    resetCommandStackForTests();
+    const { previewOptions } = renderersThatCount();
+    const root = document.createElement("div");
+    renderApp(root, "0.1.0", {
+      bridgeOptions: testBridgeOptions,
+      modelPreviewOptions: previewOptions,
+    });
+    await selectFolder(root, londonFolder("a", true));
+    const stage = () => getStageDocument()?.stage;
+    const before = stage()?.model.offsetY;
+    const offsetY = root.querySelector<HTMLInputElement>(
+      '[data-field="model.offsetY"]',
+    );
+    if (!offsetY) throw new Error("no offset field");
+
+    offsetY.value = "12";
+    offsetY.dispatchEvent(new Event("blur"));
+    expect(stage()?.model.offsetY).toBe(12);
+    expect(root.querySelector<HTMLElement>(".app-unsaved")?.dataset.state).toBe(
+      "unsaved",
+    );
+
+    undoButton(root).click();
+    expect(stage()?.model.offsetY).toBe(before);
+    expect(root.querySelector<HTMLElement>(".app-unsaved")?.dataset.state).toBe(
+      "saved",
+    );
+    expect(undoButton(root).hasAttribute("disabled")).toBe(true);
+
+    root.querySelector<HTMLElement>('[data-action="redo"]')?.click();
+    expect(stage()?.model.offsetY).toBe(12);
+  });
+
+  it("outlines every selected element on the stage, not one", () => {
+    resetStageDocumentForTests();
+    resetCommandStackForTests();
+    const root = document.createElement("div");
+    renderApp(root, "0.1.0");
+    root
+      .querySelector<HTMLElement>('[data-action="new-stage-template"]')
+      ?.click();
+    const rows = root.querySelectorAll<HTMLElement>("wuik-list-row");
+
+    rows[0]?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    rows[1]?.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, shiftKey: true }),
+    );
+
+    const drawn = vi.mocked(defaultDrawComposition).mock.calls.at(-1);
+    expect(drawn?.[2]).toEqual([0, 1]);
   });
 });

@@ -62,6 +62,8 @@ function document_(overrides: Partial<StageDocument> = {}): StageDocument {
     sffFileName: "stage0.sff",
     sffRelativePath: "pack/stage0.sff",
     sffBytes: new Uint8Array(),
+    modelBytes: null,
+    environmentBytes: null,
     ...overrides,
   };
 }

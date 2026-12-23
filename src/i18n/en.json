@@ -180,7 +180,7 @@
   },
   "stagePreview": {
     "empty": "No BG element yet. Add one to see the stage here.",
-    "model": "This stage is a 3D model: see it in the 3D section. It has no 2D layer to draw here.",
+    "model": "This stage is a 3D model, and its file was not in the folder. Select it in the 3D section to see it here.",
     "label": "The stage as a match shows it. Click an element to select it.",
     "nothing": "Nothing to draw yet: give an element a sprite, or show a hidden layer.",
     "openModel": "Open the 3D section"

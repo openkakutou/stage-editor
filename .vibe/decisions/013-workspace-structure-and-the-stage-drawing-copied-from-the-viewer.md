@@ -19,3 +19,6 @@ status: accepted
 - Playback and dragging the camera in the editor: not needed to edit; the viewer has them.
 
 **Known limits.** A 3D stage's model is not drawn in the middle; only one selected element is outlined on the stage (the viewer's `canvas-draw.ts` outlines one); animation does not play.
+
+**Update, backlog item 019.** `src/viewer/canvas-draw.ts` is no longer a copy: `defaultDrawComposition` takes the indices of every selected element (`readonly number[]`) and outlines each one, where the viewer's file outlines one. The viewer will take this version later; until then, a copy of `canvas-draw.ts` from the viewer must keep this change (the other five copied files are unchanged). A 3D stage's model is now drawn in the middle (decision 015): the "Known limits" above about the model and about one outlined element no longer hold; animation still does not play. The "model's live preview stays in its own section" sentence is replaced by the same decision.
+

@@ -180,7 +180,7 @@
   },
   "stagePreview": {
     "empty": "Aucun élément de décor pour l'instant. Ajoutez-en un pour voir le stage ici.",
-    "model": "Ce stage est un modèle 3D : voyez-le dans la section 3D. Il n'a aucune couche 2D à dessiner ici.",
+    "model": "Ce stage est un modèle 3D, et son fichier n'était pas dans le dossier. Sélectionnez-le dans la section 3D pour le voir ici.",
     "label": "Le stage comme un match le montre. Cliquez un élément pour le sélectionner.",
     "nothing": "Rien à dessiner pour l'instant : donnez un sprite à un élément, ou affichez une couche masquée.",
     "openModel": "Ouvrir la section 3D"

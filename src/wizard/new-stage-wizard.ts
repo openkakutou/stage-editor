@@ -37,6 +37,8 @@ function blankDocument(): StageDocument {
     sffFileName: "",
     sffRelativePath: "",
     sffBytes: new Uint8Array(),
+    modelBytes: null,
+    environmentBytes: null,
   };
 }
 
@@ -51,6 +53,8 @@ function templateDocument(templateId: string): StageDocument {
     sffFileName: "",
     sffRelativePath: "",
     sffBytes: new Uint8Array(),
+    modelBytes: null,
+    environmentBytes: null,
   };
 }
 

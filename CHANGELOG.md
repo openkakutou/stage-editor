@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-24
+
+### Added
+
+- A 3D stage's model is drawn in the middle of the editor, in place of the message and the button, with the 2D layers over it. A change of its placement, scale, camera or lighting shows there at once; the 3D tab keeps the fields. The model and lighting files are read from the opened folder; when the folder lacks the model, the middle says so and the button opens the 3D tab to pick it. One renderer at a time: it is freed, its WebGL context too, when another stage opens.
+- Model edits (placement, scale, lighting strength, camera, scaling, players' depth, and assigning or removing the model or lighting file) can be undone and redone, one step each, with the other edits.
+- Every selected element is outlined on the stage, not one.
+
+### Changed
+
+- A question (discard changes, save that loses content) opens with the focus on the choice that keeps the work, not on Close.
+- The visual tests fail from 0.02% of different pixels instead of 2%; three workspace baselines that had gone stale without failing are regenerated.
+
 ## [0.14.0] - 2026-12-23
 
 ### Added
@@ -125,7 +138,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The app now uses the shared OpenKakutou design system for its layout and visual style, and can load and save a stage file (background, camera, and layer data) through the underlying stage library — the on-screen file loading, editing, and save screens themselves come in later updates.
 
-[Unreleased]: https://github.com/openkakutou/stage-editor/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/openkakutou/stage-editor/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/openkakutou/stage-editor/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/openkakutou/stage-editor/compare/v0.13.1...v0.14.0
 [0.13.1]: https://github.com/openkakutou/stage-editor/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/openkakutou/stage-editor/compare/v0.12.0...v0.13.0

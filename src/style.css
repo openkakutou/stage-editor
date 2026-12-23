@@ -169,14 +169,72 @@ wuik-app-shell {
   border: 1px solid var(--wuik-color-border);
   border-radius: var(--wuik-space-2);
   background: var(--wuik-color-surface);
+  /* The stage box below is sized from this one: the largest 4:3 that fits. */
+  container-type: size;
+}
+
+/*
+ * The box the stage is drawn in, of the shape of the game's 320 by 240 view
+ * (the literal 4 / 3 below is that ratio, no token holds it): the 3D model's
+ * layer at the back for a 3D stage, the canvas over it.
+ */
+.stage-preview__stack {
+  position: relative;
+  margin: auto;
+  width: min(100cqw, calc(100cqh * 4 / 3));
+  aspect-ratio: 4 / 3;
 }
 
 .stage-preview__canvas {
-  flex: 1 1 0;
+  position: absolute;
+  inset: 0;
   width: 100%;
-  min-height: 0;
-  object-fit: contain;
+  height: 100%;
   cursor: pointer;
+}
+
+/* Over a model the pointer goes through to it (orbit, pan, zoom); a click still picks the element, from the box. */
+.stage-preview__stack--model .stage-preview__canvas {
+  pointer-events: none;
+}
+
+.stage-preview__model {
+  position: absolute;
+  inset: 0;
+}
+
+.stage-preview__model wuik-viewport-3d {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.stage-preview__model wuik-viewport-3d:focus-visible {
+  outline: var(--wuik-focus-ring-width) solid var(--wuik-color-focus);
+  outline-offset: -2px;
+}
+
+.model-preview__canvas {
+  width: 100%;
+  height: 100%;
+}
+
+.model-preview__error {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--wuik-space-2);
+  padding: var(--wuik-space-4);
+  text-align: center;
+  color: var(--wuik-color-text-muted);
+}
+
+.model-preview__error-heading,
+.model-preview__error-body {
+  margin: 0;
 }
 
 .stage-preview__empty {
@@ -187,6 +245,7 @@ wuik-app-shell {
   color: var(--wuik-color-text-muted);
 }
 
+.stage-preview__stack[hidden],
 .stage-preview__canvas[hidden],
 .stage-preview__empty[hidden] {
   display: none;
@@ -662,17 +721,6 @@ wuik-app-shell {
 .model-editor__field-error {
   font-size: var(--wuik-font-size-sm);
   color: var(--wuik-color-text);
-}
-
-.model-editor__preview {
-  min-height: 20rem;
-  aspect-ratio: 16 / 9;
-}
-
-.model-editor__preview wuik-viewport-3d {
-  display: block;
-  width: 100%;
-  height: 100%;
 }
 
 /*
