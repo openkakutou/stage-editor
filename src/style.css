@@ -5,9 +5,244 @@
  * mirroring stage-viewer-web's own equivalent style sheet).
  */
 
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--wuik-color-bg);
+  color: var(--wuik-color-text);
+  font-family: var(--wuik-font-family-base);
+  font-size: var(--wuik-font-size-base);
+  line-height: var(--wuik-line-height-base);
+}
+
+#app {
+  height: 100%;
+}
+
+wuik-app-shell {
+  height: 100%;
+}
+
 .app-title {
-  font-size: var(--wuik-font-size-lg);
+  font-size: var(--wuik-font-size-md);
   font-weight: var(--wuik-font-weight-bold);
+  line-height: var(--wuik-line-height-tight);
+  white-space: nowrap;
+}
+
+.app-version {
+  font-size: var(--wuik-font-size-sm);
+  color: var(--wuik-color-text-muted);
+}
+
+/*
+ * The toolbar: brand, what is open and whether it is saved, then the actions.
+ * It wraps instead of widening the page.
+ */
+.app-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--wuik-space-2) var(--wuik-space-4);
+  width: 100%;
+}
+
+.app-brand {
+  display: flex;
+  align-items: baseline;
+  gap: var(--wuik-space-2);
+}
+
+.app-stage-state {
+  display: flex;
+  align-items: center;
+  gap: var(--wuik-space-2);
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+
+.app-stage-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--wuik-font-weight-medium);
+}
+
+.app-unsaved {
+  flex: none;
+}
+
+.app-unsaved[data-state="unsaved"] {
+  color: var(--wuik-color-text);
+  font-weight: var(--wuik-font-weight-bold);
+}
+
+.app-toolbar__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--wuik-space-2);
+  margin-inline-start: auto;
+}
+
+.app-undo-redo[hidden] {
+  display: none;
+}
+
+.app-save {
+  display: flex;
+  align-items: center;
+  gap: var(--wuik-space-2);
+}
+
+.app-main {
+  height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+  padding: var(--wuik-space-3);
+}
+
+/* First screen. */
+.launch {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wuik-space-4);
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: var(--wuik-space-4);
+  overflow: auto;
+  max-height: 100%;
+}
+
+.launch[hidden] {
+  display: none;
+}
+
+.launch__title {
+  margin: 0;
+  font-size: var(--wuik-font-size-xl);
+}
+
+.launch__lead,
+.launch__or {
+  margin: 0;
+  color: var(--wuik-color-text-muted);
+}
+
+/*
+ * The workspace: layers and settings left, the stage large in the middle, the
+ * selected element's fields right. Under 1100px it is one column, the stage
+ * first, and the page scrolls (the one literal here, a media query takes no token).
+ */
+.workspace {
+  display: grid;
+  grid-template-columns: 18rem minmax(0, 1fr) 20rem;
+  gap: var(--wuik-space-3);
+  height: 100%;
+  min-height: 0;
+}
+
+.workspace[hidden] {
+  display: none;
+}
+
+.workspace__side,
+.workspace__fields {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.workspace__stage {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid var(--wuik-color-border);
+  border-radius: var(--wuik-space-2);
+  background: var(--wuik-color-surface);
+}
+
+.stage-preview__canvas {
+  flex: 1 1 0;
+  width: 100%;
+  min-height: 0;
+  object-fit: contain;
+  cursor: pointer;
+}
+
+.stage-preview__empty {
+  margin: auto;
+  padding: var(--wuik-space-4);
+  max-width: 28rem;
+  text-align: center;
+  color: var(--wuik-color-text-muted);
+}
+
+.stage-preview__canvas[hidden],
+.stage-preview__empty[hidden] {
+  display: none;
+}
+
+.layer-panel__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--wuik-space-2);
+  padding: var(--wuik-space-2);
+}
+
+.layer-panel__list {
+  display: flex;
+  flex-direction: column;
+}
+
+.layer-panel__row--off {
+  opacity: 0.55;
+}
+
+.layer-panel__empty {
+  margin: 0;
+  padding: var(--wuik-space-3);
+  color: var(--wuik-color-text-muted);
+}
+
+@media (max-width: 1100px) {
+  body {
+    height: auto;
+    min-height: 100dvh;
+    overflow: auto;
+  }
+
+  #app,
+  wuik-app-shell,
+  .app-main {
+    height: auto;
+  }
+
+  .workspace {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+  }
+
+  .workspace__stage {
+    order: -1;
+    height: min(60vh, 75vw);
+    flex: none;
+  }
+
+  .workspace__side,
+  .workspace__fields {
+    overflow: visible;
+  }
 }
 
 /*
@@ -19,7 +254,6 @@
 .app-undo-redo {
   display: flex;
   gap: var(--wuik-space-2);
-  margin-inline-start: auto;
 }
 
 /*
@@ -29,7 +263,7 @@
  * `lifebar-editor`'s own identical `.locale-switcher` rule.
  */
 .locale-switcher {
-  margin-inline-start: var(--wuik-space-2);
+  margin-inline-start: 0;
 }
 
 /*
@@ -43,25 +277,6 @@
   flex-direction: column;
   gap: var(--wuik-space-4);
   padding: var(--wuik-space-4);
-}
-
-.stage-file-input__dropzone {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--wuik-space-2);
-  padding: var(--wuik-space-4);
-  border: 2px dashed var(--wuik-color-border);
-  border-radius: var(--wuik-space-2);
-}
-
-.stage-file-input__dropzone--dragging {
-  border-color: var(--wuik-color-primary);
-  background-color: var(--wuik-color-surface);
-}
-
-.stage-file-input__dropzone--loading {
-  opacity: 0.6;
 }
 
 .stage-file-input__label {
@@ -117,6 +332,7 @@
 }
 
 .characteristics-editor__panel {
+  flex: none;
   display: flex;
   flex-direction: column;
   gap: var(--wuik-space-3);
@@ -133,7 +349,7 @@
 .characteristics-editor__camera-bounds,
 .characteristics-editor__stage-boundaries {
   display: grid;
-  grid-template-columns: auto repeat(4, minmax(6rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr));
   align-items: end;
   gap: var(--wuik-space-3);
 }
@@ -218,17 +434,6 @@
   padding: var(--wuik-space-4);
 }
 
-.elements-editor__list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--wuik-space-2);
-}
-
-.elements-editor__row {
-  border: 1px solid var(--wuik-color-border);
-  border-radius: var(--wuik-space-1);
-}
-
 /*
  * Batch multi-select editing (backlog item 007). A selected row's own
  * border/background is the "self-evident even when the toolbar has
@@ -236,34 +441,6 @@
  * the checkbox alone isn't enough once a selection can span the row list's
  * full length.
  */
-.elements-editor__row--selected {
-  background-color: var(--wuik-color-surface);
-  border-color: var(--wuik-color-primary);
-}
-
-.elements-editor__header {
-  display: flex;
-  align-items: center;
-  gap: var(--wuik-space-2);
-  padding-inline-start: var(--wuik-space-3);
-}
-
-.elements-editor__select {
-  flex: none;
-}
-
-.elements-editor__toggle {
-  display: block;
-  flex: 1 1 auto;
-  min-width: 0;
-  text-align: left;
-  padding: var(--wuik-space-2) var(--wuik-space-3) var(--wuik-space-2) 0;
-  font: inherit;
-  color: var(--wuik-color-text);
-  background: none;
-  border: none;
-  cursor: pointer;
-}
 
 .elements-editor__summary {
   font-size: var(--wuik-font-size-sm);
@@ -311,18 +488,6 @@
 .elements-editor__field-error {
   font-size: var(--wuik-font-size-sm);
   font-weight: var(--wuik-font-weight-regular);
-  color: var(--wuik-color-text);
-}
-
-.elements-editor__remove-area {
-  display: flex;
-  align-items: center;
-  gap: var(--wuik-space-2);
-  padding: 0 var(--wuik-space-3) var(--wuik-space-3);
-}
-
-.elements-editor__remove-confirm-prompt {
-  font-size: var(--wuik-font-size-sm);
   color: var(--wuik-color-text);
 }
 
@@ -522,4 +687,36 @@
   margin: var(--wuik-space-2) var(--wuik-space-4) 0;
   font-size: var(--wuik-font-size-sm);
   color: var(--wuik-color-text-muted);
+}
+
+.confirm-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--wuik-space-2);
+}
+
+.elements-editor__hint {
+  margin: 0;
+  color: var(--wuik-color-text-muted);
+}
+
+.elements-editor__summary {
+  margin: 0;
+  color: var(--wuik-color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+/*
+ * The shortcuts table is the kit's own and has a fixed width: on a narrow
+ * screen it scrolls inside its tab instead of being cut off.
+ */
+wuik-tab-panel[data-section="keys"] {
+  overflow-x: auto;
+}
+
+.new-stage-wizard__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--wuik-space-2);
 }

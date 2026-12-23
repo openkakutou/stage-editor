@@ -7,16 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-23
+
 ### Added
 
+- The stage is shown large in the middle of the editor, framed as a match frames it (the drawing of the stage viewer v0.15.0, copied), and drawn again at once after every edit, undo and redo. A click on the stage selects the element under it, outlined where it is drawn.
+- One list of the layers and elements, beside the stage: click, Ctrl or Cmd click and Shift click select (the arrow keys too, one tab stop), with Add, Remove, Hide and Show alone. The fields of the selected element, or the batch fields when several are selected, are on the other side of the stage.
+- A first screen (open a stage folder, or start a new one) and a toolbar that always shows the file name and whether there are unsaved changes, with Undo, Redo, Save as the main action, "Open another stage…" (it asks before dropping unsaved changes) and a theme switch. The theme follows the system on a first visit and is remembered.
+- Save asks, in a dialog, before it writes a file that loses content (comments, sections, keys), and stays silent when nothing is lost. When the stage library refuses to write a value, Save says so in plain words with the library's message, which names the field.
+- Removing an element tells how many BG controller entries still name its id (they are left as they are).
+- A 3D stage with no 2D layer says so in the middle of the editor, with a button that opens the 3D section.
 - The shadow (colour, intensity, height, and the heights where it starts and ends to fade) and the reflection (colour, intensity, height) of a stage can be edited, in English and French. A new stage carries Ikemen GO's defaults. The app now uses the stage library v0.32.0.
 
 ### Changed
 
+- The stage library v0.34.0: an edit changes its own lines only, so a saved stage keeps its comments, sections and keys (checked on the 58 stages of the collection).
+- The folder input is the kit's drop zone, questions are asked in the kit's dialog instead of the browser's, and "Save / Export" is now "Save".
+- web-ui-kit 0.24.0. The page is no longer one long scroll: layers, stage settings, 3D settings and shortcuts are tabs beside the stage, and one column under 1100 px with no sideways scroll at 390 px.
 - Moved to the redesigned shared look (web-ui-kit 0.17, "Studio": dark by default, new colour tokens, 14 px text and 34 px controls).
 
 ### Fixed
 
+- The version shown beside the name is the real one (it always said v0.1.0).
+- An element added in the editor, and a stage from the new stage wizard, can be saved with the stage library v0.34, which refuses text that would not read back as the element says; switching an element to "anim" and back keeps its sprite as it was.
+- A stage with no BG element (a 3D stage) no longer shows as having unsaved changes just after it is opened.
+- A stage with no element drawn (for example a new Simple Room whose elements have no sprite yet) says so instead of showing an empty box.
+- A `;` inside a quoted value (an author name) is no longer counted as a comment when listing what a save would lose.
 - A layer added in the editor, or by the new stage wizard, now shows in the game: it used to be saved with a drawing scale of 0 and drawn with no size, and a new stage now keeps the camera tension of 50 the game uses. The editor uses the `stage` module v0.28.1.
 - A stage's sprite sheet is read by the current `sff` library, with one module less to download.
 - An internal error of the `stage` module shows its message instead of stopping the action without one.
@@ -109,7 +125,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The app now uses the shared OpenKakutou design system for its layout and visual style, and can load and save a stage file (background, camera, and layer data) through the underlying stage library — the on-screen file loading, editing, and save screens themselves come in later updates.
 
-[Unreleased]: https://github.com/openkakutou/stage-editor/compare/v0.13.1...HEAD
+[Unreleased]: https://github.com/openkakutou/stage-editor/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/openkakutou/stage-editor/compare/v0.13.1...v0.14.0
 [0.13.1]: https://github.com/openkakutou/stage-editor/compare/v0.13.0...v0.13.1
 [0.13.0]: https://github.com/openkakutou/stage-editor/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/openkakutou/stage-editor/compare/v0.11.0...v0.12.0

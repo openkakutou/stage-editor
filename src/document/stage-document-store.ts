@@ -28,6 +28,16 @@ export interface StageDocument {
 }
 
 let current: StageDocument | null = null;
+
+/**
+ * The stage as compared for unsaved changes. A stage with no BG element loads
+ * with `elements: null`, and the elements editor sets `[]` when it renders:
+ * both mean "no element", so neither counts as an edit.
+ */
+function snapshotOf(stage: StageData): string {
+  return JSON.stringify({ ...stage, elements: stage.elements ?? [] });
+}
+
 // A snapshot of `current.stage`, taken whenever it was last known "clean"
 // (just loaded, just created by the New Stage Wizard, or just saved) — see
 // backlog item 005 and
@@ -46,7 +56,7 @@ export function getStageDocument(): StageDocument | null {
 /** Replaces the currently loaded stage document. Pass `null` to clear it. */
 export function setStageDocument(doc: StageDocument | null): void {
   current = doc;
-  cleanSnapshot = doc ? JSON.stringify(doc.stage) : null;
+  cleanSnapshot = doc ? snapshotOf(doc.stage) : null;
 }
 
 /**
@@ -55,7 +65,7 @@ export function setStageDocument(doc: StageDocument | null): void {
  * again, without needing to reload or replace the document.
  */
 export function markStageDocumentSaved(): void {
-  cleanSnapshot = current ? JSON.stringify(current.stage) : null;
+  cleanSnapshot = current ? snapshotOf(current.stage) : null;
 }
 
 /**
@@ -65,7 +75,7 @@ export function markStageDocumentSaved(): void {
  */
 export function hasUnsavedStageChanges(): boolean {
   if (current === null) return false;
-  return JSON.stringify(current.stage) !== cleanSnapshot;
+  return snapshotOf(current.stage) !== cleanSnapshot;
 }
 
 /** Resets the in-memory document to its initial (unloaded) state. Test-only. */

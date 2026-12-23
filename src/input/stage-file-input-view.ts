@@ -1,10 +1,10 @@
+import type { WuikFileDropZoneElement } from "@openkakutou/web-ui-kit";
 // DOM component for backlog item 002 (stage folder input): folder
-// selection is the only input path (a native `<input webkitdirectory>`
-// picker plus a drag-and-drop zone), not a single-file picker — see
-// this backlog item's own Notes for why. Every interactive control is a
-// real native element (file input, radio inputs, buttons) rather than a
-// custom `role="button"` div, so keyboard operability comes for free from
-// the browser. Ported verbatim (same success/error copy, byte-for-byte —
+// selection is the only input path (a kit `<wuik-file-drop-zone directory>`
+// taking a click, a keyboard activation or a dropped folder, the kit walks a
+// dropped folder itself), not a single-file picker — see this backlog
+// item's own Notes for why. The choice between several `.def` files is
+// native radio inputs with a button. Ported verbatim (same success/error copy, byte-for-byte —
 // no "editor-specific" wording, per UI/UX consultation) from
 // `stage-viewer-web`'s own `src/input/stage-file-input-view.ts`; the only
 // difference is what the caller does with a successful load (this repo
@@ -21,11 +21,6 @@
 // handling of this same, verbatim-shared component.
 import { onLocaleChange, t } from "../i18n/i18n.ts";
 import type { GatheredFile } from "./folder-entries.ts";
-import {
-  type DataTransferItemLike,
-  filesFromDataTransferItems,
-  filesFromWebkitDirectoryFiles,
-} from "./folder-entries.ts";
 import {
   type StageFolderInputOptions,
   type StageFolderInputResult,
@@ -63,7 +58,7 @@ type StatusDescriptor =
   | { kind: "readingFile"; fileName: string }
   | { kind: "success"; fileName: string; sffFileName: string }
   | { kind: "needsSelection"; count: number }
-  | { kind: "error"; result: ErrorResult; source: "picker" | "drop" };
+  | { kind: "error"; result: ErrorResult };
 
 function formatStatus(descriptor: StatusDescriptor): string {
   switch (descriptor.kind) {
@@ -91,25 +86,17 @@ function formatStatus(descriptor: StatusDescriptor): string {
         { count: String(descriptor.count) },
       );
     case "error":
-      return formatErrorMessage(descriptor.result, descriptor.source);
+      return formatErrorMessage(descriptor.result);
   }
 }
 
-function formatErrorMessage(
-  result: ErrorResult,
-  source: "picker" | "drop",
-): string {
+function formatErrorMessage(result: ErrorResult): string {
   switch (result.status) {
     case "no-files":
-      return source === "drop"
-        ? t(
-            "input.errorNoFilesDrop",
-            "Couldn't read anything from the dropped folder — your browser may not support folder drag-and-drop here. Try the folder picker button instead.",
-          )
-        : t(
-            "input.errorNoFilesPicker",
-            "This folder is empty — pick a folder that contains the stage's .def file.",
-          );
+      return t(
+        "input.errorNoFiles",
+        "This folder is empty — pick a folder that contains the stage's .def file.",
+      );
     case "no-candidate":
       return t(
         "input.errorNoCandidate",
@@ -187,30 +174,24 @@ export function renderStageFileInput(
   let phase: Phase = "idle";
   let currentStatus: StatusDescriptor = { kind: "none" };
   let isError = false;
-  let lastSource: "picker" | "drop" = "picker";
   let selectedIndex: number | null = null;
   let lastGatheredFiles: GatheredFile[] = [];
 
   const panel = document.createElement("div");
   panel.className = "stage-file-input";
 
-  const dropZone = document.createElement("div");
-  dropZone.className = "stage-file-input__dropzone";
-
-  const label = document.createElement("label");
+  const label = document.createElement("p");
   label.className = "stage-file-input__label";
-  label.htmlFor = "stage-folder-picker";
-
-  const picker = document.createElement("input");
-  picker.type = "file";
-  picker.id = "stage-folder-picker";
-  picker.setAttribute("webkitdirectory", "");
-  picker.multiple = true;
 
   const hint = document.createElement("p");
   hint.className = "stage-file-input__hint";
 
-  dropZone.append(label, picker, hint);
+  const dropZone = document.createElement(
+    "wuik-file-drop-zone",
+  ) as unknown as WuikFileDropZoneElement;
+  dropZone.className = "stage-file-input__dropzone";
+  dropZone.setAttribute("directory", "");
+  dropZone.append(label, hint);
 
   const selectionContainer = document.createElement("div");
   selectionContainer.className = "stage-file-input__selection";
@@ -221,8 +202,8 @@ export function renderStageFileInput(
   status.setAttribute("role", "status");
   status.setAttribute("aria-live", "polite");
 
-  const resetButton = document.createElement("button");
-  resetButton.type = "button";
+  const resetButton = document.createElement("wuik-button");
+  resetButton.setAttribute("variant", "ghost");
   resetButton.className = "stage-file-input__reset";
   resetButton.dataset.action = "reset";
   resetButton.hidden = true;
@@ -268,11 +249,17 @@ export function renderStageFileInput(
   }
 
   function render(): void {
-    picker.disabled = phase === "loading";
-    dropZone.classList.toggle(
-      "stage-file-input__dropzone--loading",
-      phase === "loading",
-    );
+    dropZone.toggleAttribute("disabled", phase === "loading");
+    // The zone takes the error look for a folder that could not be loaded;
+    // the detail stays in the status line.
+    if (isError) {
+      dropZone.setAttribute(
+        "error",
+        t("input.errorShort", "This folder could not be loaded."),
+      );
+    } else {
+      dropZone.removeAttribute("error");
+    }
     status.classList.toggle("stage-file-input__status--error", isError);
     status.textContent = formatStatus(currentStatus);
     resetButton.hidden = phase === "idle" || phase === "loading";
@@ -284,12 +271,13 @@ export function renderStageFileInput(
     currentStatus = { kind: "none" };
     isError = false;
     selectedIndex = null;
-    picker.value = "";
     selectionContainer.replaceChildren();
     selectionPrompt = null;
     selectionGroup = null;
     selectionConfirmButton = null;
     render();
+    dropZone.reset();
+    dropZone.focus();
   }
 
   function renderSelection(candidates: GatheredFile[]): void {
@@ -387,15 +375,11 @@ export function renderStageFileInput(
 
     phase = "done";
     isError = true;
-    currentStatus = { kind: "error", result, source: lastSource };
+    currentStatus = { kind: "error", result };
     render();
   }
 
-  function handleGathered(
-    files: GatheredFile[],
-    source: "picker" | "drop",
-  ): void {
-    lastSource = source;
+  function handleGathered(files: GatheredFile[]): void {
     lastGatheredFiles = files;
     phase = "loading";
     currentStatus = { kind: "reading" };
@@ -408,34 +392,18 @@ export function renderStageFileInput(
     void finishLoading(loadStageFromFolderFiles(files, fileOptions));
   }
 
-  picker.addEventListener("change", () => {
-    const files = picker.files ? Array.from(picker.files) : [];
-    handleGathered(filesFromWebkitDirectoryFiles(files), "picker");
+  dropZone.addEventListener("wuik-files-selected", (event) => {
+    const detail = (event as CustomEvent<{ files: File[]; paths?: string[] }>)
+      .detail;
+    handleGathered(
+      detail.files.map((file, index) => ({
+        file,
+        relativePath: detail.paths?.[index] ?? file.name,
+      })),
+    );
   });
 
   resetButton.addEventListener("click", resetToIdle);
-
-  dropZone.addEventListener("dragenter", (event) => {
-    event.preventDefault();
-    dropZone.classList.add("stage-file-input__dropzone--dragging");
-  });
-  dropZone.addEventListener("dragover", (event) => {
-    event.preventDefault();
-  });
-  dropZone.addEventListener("dragleave", () => {
-    dropZone.classList.remove("stage-file-input__dropzone--dragging");
-  });
-  dropZone.addEventListener("drop", (event) => {
-    event.preventDefault();
-    dropZone.classList.remove("stage-file-input__dropzone--dragging");
-    const dataTransfer = (event as DragEvent).dataTransfer as {
-      items?: ArrayLike<DataTransferItemLike>;
-    } | null;
-    const items = dataTransfer?.items ? Array.from(dataTransfer.items) : [];
-    void filesFromDataTransferItems(items).then((files) =>
-      handleGathered(files, "drop"),
-    );
-  });
 
   renderStaticTexts();
   render();

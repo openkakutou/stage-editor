@@ -163,4 +163,24 @@ describe("renderUndoRedoControls", () => {
     expect(handle.undoButton).toBe(root.querySelector('[data-action="undo"]'));
     expect(handle.redoButton).toBe(root.querySelector('[data-action="redo"]'));
   });
+
+  it("tells its caller after an undo and after a redo, so what shows the document can follow", () => {
+    const stack = new CommandStack();
+    const root = document.createElement("div");
+    let calls = 0;
+    const handle = renderUndoRedoControls(root, {
+      commandStack: stack,
+      onChange: () => {
+        calls += 1;
+      },
+    });
+    stack.push({ do: () => {}, undo: () => {} });
+    handle.refresh();
+    const afterPush = calls;
+
+    handle.undo();
+    expect(calls).toBe(afterPush + 1);
+    handle.redo();
+    expect(calls).toBe(afterPush + 2);
+  });
 });

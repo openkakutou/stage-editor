@@ -10,11 +10,15 @@ import { commandStack } from "./document/command-stack-store.ts";
 import type { StageDocument } from "./document/stage-document-store.ts";
 import {
   getStageDocument,
+  hasUnsavedStageChanges,
+  markStageDocumentSaved,
   setStageDocument,
 } from "./document/stage-document-store.ts";
 import { renderCharacteristicsEditor } from "./editor/characteristics-editor.ts";
 import type { ElementsEditorHandle } from "./editor/elements-editor.ts";
 import { renderElementsEditor } from "./editor/elements-editor.ts";
+import { renderLayerPanel } from "./editor/layer-panel.ts";
+import type { LayerPanelHandle } from "./editor/layer-panel.ts";
 import { renderModelEditor } from "./editor/model-editor.ts";
 import type { SaveExportHandle } from "./editor/save-export.ts";
 import { renderSaveExport } from "./editor/save-export.ts";
@@ -22,6 +26,14 @@ import { renderUndoRedoControls } from "./editor/undo-redo-controls.ts";
 import { getI18n, initAppI18n, onLocaleChange, t } from "./i18n/i18n.ts";
 import { renderStageFileInput } from "./input/stage-file-input-view.ts";
 import type { StageFolderInputOptions } from "./input/stage-file-input.ts";
+import { askConfirmation } from "./shell/confirm-dialog.ts";
+import {
+  type Theme,
+  applyTheme,
+  initialTheme,
+  nextTheme,
+  saveTheme,
+} from "./shell/theme.ts";
 import { appShortcutManager } from "./shortcuts/app-shortcut-manager.ts";
 import { handleAppShortcutKeydown } from "./shortcuts/app-shortcuts.ts";
 import {
@@ -30,6 +42,14 @@ import {
 } from "./shortcuts/shortcut-label.ts";
 import { renderShortcutsPanelSection } from "./shortcuts/shortcuts-panel-section.ts";
 import { appVersion } from "./version.ts";
+import {
+  INITIAL_VISIBILITY,
+  type LayerVisibility,
+  toggleHidden,
+  toggleShowAlone,
+} from "./viewer/layer-visibility.ts";
+import { renderStagePreview } from "./viewer/stage-preview.ts";
+import type { StagePreviewHandle } from "./viewer/stage-preview.ts";
 import { loadSpriteSheet } from "./wasm/bridge.ts";
 import type { BGElement, SpriteGroup } from "./wasm/types.ts";
 import { renderNewStageWizard } from "./wizard/new-stage-wizard.ts";
@@ -114,22 +134,56 @@ export function renderApp(
   currentUnsubscribeLocaleChange?.();
   currentUnsubscribeLocaleChange = undefined;
 
+  // The open stage and what is shown of it, read by `documentChanged` below
+  // (called by the undo/redo controls as soon as they exist, so declared first).
+  let previewHandle: StagePreviewHandle | undefined;
+  let layerPanelHandle: LayerPanelHandle | undefined;
+  let visibility: LayerVisibility = INITIAL_VISIBILITY;
+  /** The selected elements, by reference; the layer list changes it, the fields editor reads it. */
+  let selectedElements = new Set<BGElement>();
+  /** Set once the user agreed to drop the unsaved changes ("Open another stage…"), so the New Stage Wizard does not ask a second time. */
+  let discardConfirmed = false;
+  /** Set by `mountDocument`: the selection changed from the list or the stage; shows it in the fields, the list and the drawing. */
+  let selectionChanged: (() => void) | undefined;
+
   const shell = document.createElement("wuik-app-shell");
 
   const toolbar = document.createElement("wuik-toolbar");
   toolbar.slot = "toolbar";
   toolbar.setAttribute("role", "banner");
+  const toolbarRow = document.createElement("div");
+  toolbarRow.className = "app-toolbar";
+
   const title = document.createElement("span");
   title.className = "app-title";
-  title.textContent = `${APP_TITLE} — v${version}`;
-  toolbar.appendChild(title);
+  title.textContent = APP_TITLE;
+  const versionLabel = document.createElement("span");
+  versionLabel.className = "app-version";
+  versionLabel.textContent = `v${version}`;
+  const brand = document.createElement("div");
+  brand.className = "app-brand";
+  brand.append(title, versionLabel);
+
+  // What is open, and whether it has changes the file does not: always shown
+  // once a stage is open, never only after a first edit.
+  const stageName = document.createElement("span");
+  stageName.className = "app-stage-name";
+  const unsavedTag = document.createElement("wuik-tag");
+  unsavedTag.className = "app-unsaved";
+  unsavedTag.setAttribute("role", "status");
+  const stageState = document.createElement("div");
+  stageState.className = "app-stage-state";
+  stageState.append(stageName, unsavedTag);
 
   // Undo/Redo (backlog item 008): the explicit toolbar-control reachability
   // path, plus (item 009) a rebindable keyboard shortcut via the shared
   // shortcut manager wired at the bottom of this function.
   const undoRedoSection = document.createElement("div");
   undoRedoSection.className = "app-undo-redo";
-  const undoRedoControls = renderUndoRedoControls(undoRedoSection);
+  undoRedoSection.hidden = true;
+  const undoRedoControls = renderUndoRedoControls(undoRedoSection, {
+    onChange: () => documentChanged(),
+  });
   currentToolbarShortcutLabelUnbinds.push(
     bindShortcutLabel(
       undoRedoControls.undoButton,
@@ -144,7 +198,38 @@ export function renderApp(
       t("actions.redo", "Redo"),
     ),
   );
-  toolbar.appendChild(undoRedoSection);
+
+  const saveExportContainer = document.createElement("div");
+  saveExportContainer.className = "app-save";
+
+  const openButton = document.createElement("wuik-button");
+  openButton.setAttribute("variant", "secondary");
+  openButton.dataset.action = "open-stage";
+  openButton.textContent = t("shell.openStage", "Open another stage…");
+  openButton.hidden = true;
+
+  let theme: Theme = initialTheme();
+  applyTheme(theme);
+  const themeButton = document.createElement("wuik-button");
+  themeButton.setAttribute("variant", "ghost");
+  themeButton.dataset.action = "toggle-theme";
+  function showThemeButton(): void {
+    themeButton.textContent =
+      theme === "dark"
+        ? t("shell.themeLight", "Light theme")
+        : t("shell.themeDark", "Dark theme");
+  }
+  showThemeButton();
+  themeButton.addEventListener("click", () => {
+    theme = nextTheme(theme);
+    applyTheme(theme);
+    try {
+      saveTheme(window.localStorage, theme);
+    } catch {
+      // Storage refused (private mode): the theme still applies for this visit.
+    }
+    showThemeButton();
+  });
 
   // Language switcher (backlog item 010): last in the toolbar, mirroring
   // every sibling OpenKakutou app's own placement.
@@ -154,16 +239,39 @@ export function renderApp(
   localeSwitcher.className = "locale-switcher";
   localeSwitcher.setAttribute("label", t("app.languageLabel", "Language"));
   localeSwitcher.i18n = getI18n();
-  toolbar.appendChild(localeSwitcher);
 
+  const toolbarActions = document.createElement("div");
+  toolbarActions.className = "app-toolbar__actions";
+  toolbarActions.append(
+    undoRedoSection,
+    saveExportContainer,
+    openButton,
+    themeButton,
+    localeSwitcher,
+  );
+  toolbarRow.append(brand, stageState, toolbarActions);
+  toolbar.appendChild(toolbarRow);
   shell.appendChild(toolbar);
 
   const main = document.createElement("main");
+  main.className = "app-main";
+  const launchContainer = document.createElement("div");
+  launchContainer.className = "launch";
+  const fileInputContainer = document.createElement("div");
   const newStageWizardContainer = document.createElement("div");
+  const backToStageButton = document.createElement("wuik-button");
+  backToStageButton.setAttribute("variant", "secondary");
+  backToStageButton.dataset.action = "back-to-stage";
+  backToStageButton.hidden = true;
+  const workspace = document.createElement("div");
+  workspace.className = "workspace";
+  workspace.hidden = true;
+  const layersContainer = document.createElement("div");
+  const previewContainer = document.createElement("div");
+  previewContainer.className = "workspace__stage";
   const characteristicsContainer = document.createElement("div");
   const elementsContainer = document.createElement("div");
   const modelEditorContainer = document.createElement("div");
-  const saveExportContainer = document.createElement("div");
   const shortcutsPanelSectionContainer = document.createElement("div");
 
   // Reassigned by `mountDocument`/`rerenderElements` below, and read by the
@@ -175,6 +283,50 @@ export function renderApp(
   let elementsHandle: ElementsEditorHandle | undefined;
   /** Set by `mountDocument`, re-invoked by the locale-change subscription below -- the exact same full-list-rebuild path a sprite-sheet decode already triggers, so a language switch preserves the current selection/expansion the same way. */
   let rerenderElements: (() => void) | undefined;
+
+  function showUnsavedState(): void {
+    const doc = getStageDocument();
+    if (doc === null) {
+      unsavedTag.hidden = true;
+      stageName.textContent = "";
+      return;
+    }
+    const unsaved = hasUnsavedStageChanges();
+    unsavedTag.hidden = false;
+    unsavedTag.dataset.state = unsaved ? "unsaved" : "saved";
+    unsavedTag.textContent = unsaved
+      ? t("shell.unsaved", "Unsaved changes")
+      : t("shell.allSaved", "All changes saved");
+    stageName.textContent = doc.fileName;
+    stageName.title = doc.fileName;
+  }
+
+  function selectedIndices(elements: readonly BGElement[]): number[] {
+    const indices: number[] = [];
+    elements.forEach((element, index) => {
+      if (selectedElements.has(element)) indices.push(index);
+    });
+    return indices;
+  }
+
+  /** Whatever shows the document follows an edit, an undo or a redo: the unsaved mark, the layers, the drawing. */
+  function documentChanged(): void {
+    showUnsavedState();
+    const doc = getStageDocument();
+    if (doc === null) return;
+    const elements = doc.stage.elements ?? [];
+    // An undo or a delete may have taken selected elements out of the list.
+    for (const selected of selectedElements) {
+      if (!elements.includes(selected)) selectedElements.delete(selected);
+    }
+    const indices = selectedIndices(elements);
+    layerPanelHandle?.setElements(elements);
+    layerPanelHandle?.setSelection(indices);
+    previewHandle?.setSelected(
+      indices.length === 1 ? (indices[0] ?? null) : null,
+    );
+    previewHandle?.refresh();
+  }
 
   /** One committed field's undo/redo Command, pushed by the characteristics editor -- hoisted so both the initial mount and a locale-triggered re-render use the exact same callback. */
   function handleCharacteristicsChange(command: Command): void {
@@ -207,19 +359,29 @@ export function renderApp(
     undoRedoControls.refresh();
 
     setStageDocument(doc);
+    discardConfirmed = false;
+    visibility = INITIAL_VISIBILITY;
+    selectedElements = new Set<BGElement>();
     renderCharacteristicsEditor(characteristicsContainer, doc.stage, {
       onChange: handleCharacteristicsChange,
     });
-    renderModelEditor(modelEditorContainer, doc.stage);
+    renderModelEditor(modelEditorContainer, doc.stage, {
+      onChange: documentChanged,
+    });
     unbindSaveExportLabel?.();
     unsubscribeSaveExportLocale?.();
-    saveExportHandle = renderSaveExport(saveExportContainer);
+    saveExportHandle = renderSaveExport(saveExportContainer, {
+      markStageDocumentSaved: () => {
+        markStageDocumentSaved();
+        showUnsavedState();
+      },
+    });
     unsubscribeSaveExportLocale = saveExportHandle.unsubscribeLocale;
     unbindSaveExportLabel = bindShortcutLabel(
       saveExportHandle.button,
       appShortcutManager,
       "save-export",
-      t("actions.saveExport", "Save / Export"),
+      t("actions.saveExport", "Save"),
     );
 
     // Sprite reference validation needs the sheet's metadata, decoded via
@@ -231,46 +393,8 @@ export function renderApp(
     // absent sheet as far as this editor is concerned: no verifiable
     // sprite list, so every reference falls back to unverifiable/invalid
     // rather than the editor hanging on "loading" forever.
-    const expandedRows = new Set<number>();
-    // Persisted the same way as expandedRows above (backlog item 007): a
-    // sprite sheet finishing decode re-renders this editor, and an
-    // in-progress batch selection must survive that the same way an
-    // expanded row does.
-    const selectedElements = new Set<BGElement>();
     let spriteGroups: SpriteGroup[] | null =
       spriteSheetBytes === null ? [] : null;
-
-    /**
-     * Rebinds the shortcut-hint label onto whichever "Add element" button
-     * currently exists in `elementsContainer`. Unlike Save/Export or
-     * Undo/Redo, this button is recreated on every *structural* rerender
-     * (add, remove, type switch, a batch apply/delete, or a locale change)
-     * -- not just on a fresh document load -- and `elements-editor.ts`'s
-     * own internal `rerender()` closure (which every one of those user
-     * actions calls directly) bypasses `rerenderElements` below entirely.
-     * So this must be called from two places: here, for the
-     * document-load/sprite-sheet-decode/locale-change paths that do go
-     * through `rerenderElements`, and again from `onChange` below, which
-     * fires after *every* committed edit (structural or not) regardless of
-     * which internal path rebuilt the DOM. A field-only edit doesn't
-     * actually replace the button, so rebinding there is a harmless, cheap
-     * no-op-ish repeat. Reads the translated label fresh every call, so a
-     * locale change picks it up automatically the next time this runs.
-     */
-    function rebindAddElementLabel(): void {
-      unbindAddElementLabel?.();
-      const addElementButton = elementsContainer.querySelector<HTMLElement>(
-        '[data-action="add-element"]',
-      );
-      if (addElementButton) {
-        unbindAddElementLabel = bindShortcutLabel(
-          addElementButton,
-          appShortcutManager,
-          "add-element",
-          t("actions.addElement", "Add BG Element"),
-        );
-      }
-    }
 
     rerenderElements = () => {
       elementsHandle = renderElementsEditor(
@@ -278,18 +402,98 @@ export function renderApp(
         doc.stage,
         spriteGroups,
         {
-          expandedRows,
           selectedElements,
+          onSelectionChange: () => {
+            const indices = selectedIndices(doc.stage.elements ?? []);
+            layerPanelHandle?.setSelection(indices);
+            previewHandle?.setSelected(
+              indices.length === 1 ? (indices[0] ?? null) : null,
+            );
+          },
           onChange: (command) => {
             commandStack.push(command);
             undoRedoControls.refresh();
-            rebindAddElementLabel();
           },
         },
       );
-      rebindAddElementLabel();
     };
     rerenderElements();
+
+    selectionChanged = () => {
+      const indices = selectedIndices(doc.stage.elements ?? []);
+      layerPanelHandle?.setSelection(indices);
+      previewHandle?.setSelected(
+        indices.length === 1 ? (indices[0] ?? null) : null,
+      );
+      rerenderElements?.();
+    };
+
+    previewHandle?.dispose();
+    previewHandle = renderStagePreview(
+      previewContainer,
+      doc.stage,
+      spriteSheetBytes,
+      {
+        bridgeOptions: options.bridgeOptions,
+        onOpenModelSection: openModelSection,
+        onSelect: (index) => {
+          selectedElements.clear();
+          const picked = (doc.stage.elements ?? [])[index];
+          if (picked) selectedElements.add(picked);
+          selectionChanged?.();
+        },
+      },
+    );
+    layerPanelHandle?.dispose();
+    layerPanelHandle = renderLayerPanel(layersContainer, {
+      elements: doc.stage.elements ?? [],
+      selection: [],
+      visibility,
+      onSelectionChange: (indices) => {
+        const elements = doc.stage.elements ?? [];
+        selectedElements.clear();
+        for (const index of indices) {
+          const picked = elements[index];
+          if (picked) selectedElements.add(picked);
+        }
+        selectionChanged?.();
+      },
+      onToggleHidden: (indices) => {
+        const allHidden = indices.every((index) =>
+          visibility.hidden.has(index),
+        );
+        for (const index of indices) {
+          if (allHidden === visibility.hidden.has(index)) {
+            visibility = toggleHidden(visibility, index);
+          }
+        }
+        layerPanelHandle?.setVisibility(visibility);
+        previewHandle?.setVisibility(visibility);
+      },
+      onToggleAlone: (index) => {
+        visibility = toggleShowAlone(visibility, index);
+        layerPanelHandle?.setVisibility(visibility);
+        previewHandle?.setVisibility(visibility);
+      },
+      onAdd: () => elementsHandle?.triggerAddElement(),
+      onRemove: () => elementsHandle?.triggerDeleteSelection(),
+    });
+    // The list's Add button carries the Add shortcut's hint; it is built once
+    // per document, so the hint is bound once too.
+    unbindAddElementLabel?.();
+    const addElementButton = layersContainer.querySelector<HTMLElement>(
+      '[data-action="add-element"]',
+    );
+    if (addElementButton) {
+      unbindAddElementLabel = bindShortcutLabel(
+        addElementButton,
+        appShortcutManager,
+        "add-element",
+        t("actions.addElement", "Add BG Element"),
+      );
+    }
+    showWorkspace();
+    documentChanged();
 
     if (spriteSheetBytes !== null) {
       loadSpriteSheet(spriteSheetBytes, options.bridgeOptions)
@@ -307,7 +511,7 @@ export function renderApp(
     }
   }
 
-  renderStageFileInput(main, {
+  renderStageFileInput(fileInputContainer, {
     onLoaded: (result) => mountDocument(result, result.sffBytes, false),
     bridgeOptions: options.bridgeOptions,
   });
@@ -317,6 +521,7 @@ export function renderApp(
   function refreshWizard(): void {
     renderNewStageWizard(newStageWizardContainer, {
       onCreated: (doc) => mountDocument(doc, null, true),
+      hasUnsavedChanges: () => !discardConfirmed && hasUnsavedStageChanges(),
     });
   }
   refreshWizard();
@@ -333,15 +538,136 @@ export function renderApp(
     appShortcutManager,
   );
 
-  main.append(
+  // First screen: what the app does, then the two ways in. With a stage open,
+  // "Open another stage…" brings it back (after asking, when there are unsaved
+  // changes) and "Back to the stage" leaves it again.
+  const launchHeading = document.createElement("h1");
+  launchHeading.className = "launch__title";
+  const launchLead = document.createElement("p");
+  launchLead.className = "launch__lead";
+  const launchOr = document.createElement("p");
+  launchOr.className = "launch__or";
+  function showLaunchTexts(): void {
+    launchHeading.textContent = t("launch.heading", "Edit a stage");
+    launchLead.textContent = t(
+      "launch.lead",
+      "Open a stage folder to change its camera, its layers and its shadow, and save it without breaking it. Or start a new stage.",
+    );
+    launchOr.textContent = t("launch.or", "Or start from scratch");
+    backToStageButton.textContent = t("shell.backToStage", "Back to the stage");
+  }
+  showLaunchTexts();
+  launchContainer.append(
+    launchHeading,
+    launchLead,
+    fileInputContainer,
+    launchOr,
     newStageWizardContainer,
-    characteristicsContainer,
-    elementsContainer,
-    modelEditorContainer,
-    saveExportContainer,
-    shortcutsPanelSectionContainer,
+    backToStageButton,
   );
+
+  function showWorkspace(): void {
+    launchContainer.hidden = true;
+    workspace.hidden = false;
+    openButton.hidden = false;
+    undoRedoSection.hidden = false;
+    showUnsavedState();
+  }
+
+  function showLaunch(): void {
+    const hasDocument = getStageDocument() !== null;
+    launchContainer.hidden = false;
+    workspace.hidden = true;
+    undoRedoSection.hidden = true;
+    backToStageButton.hidden = !hasDocument;
+  }
+
+  openButton.addEventListener("click", () => {
+    if (!hasUnsavedStageChanges()) {
+      discardConfirmed = true;
+      showLaunch();
+      return;
+    }
+    void askConfirmation({
+      heading: t("shell.discardHeading", "Discard changes?"),
+      message: t(
+        "shell.discardConfirm",
+        "You have unsaved changes to this stage. Opening another stage will discard them.",
+      ),
+      confirmLabel: t("shell.discardConfirmLabel", "Discard and open"),
+      cancelLabel: t("shell.discardKeep", "Keep editing"),
+    }).then((discard) => {
+      if (!discard) return;
+      discardConfirmed = true;
+      showLaunch();
+    });
+  });
+  backToStageButton.addEventListener("click", () => {
+    discardConfirmed = false;
+    showWorkspace();
+  });
+
+  // The workspace: layers and settings to the left, the stage large in the
+  // middle, the selected element's fields to the right.
+  const sections = [
+    {
+      key: "layers",
+      label: ["workspace.layers", "Layers"],
+      container: layersContainer,
+    },
+    {
+      key: "stage",
+      label: ["workspace.stage", "Stage"],
+      container: characteristicsContainer,
+    },
+    {
+      key: "model",
+      label: ["workspace.model", "3D"],
+      container: modelEditorContainer,
+    },
+    {
+      key: "keys",
+      label: ["workspace.keys", "Keys"],
+      container: shortcutsPanelSectionContainer,
+    },
+  ] as const;
+  const tabs = document.createElement("wuik-tabs");
+  tabs.className = "workspace__tabs";
+  const tabPanels = sections.map((section) => {
+    const panel = document.createElement("wuik-tab-panel");
+    panel.setAttribute("label", t(section.label[0], section.label[1]));
+    panel.dataset.section = section.key;
+    panel.appendChild(section.container);
+    tabs.appendChild(panel);
+    return panel;
+  });
+  const side = document.createElement("div");
+  side.className = "workspace__side";
+  side.appendChild(tabs);
+  elementsContainer.className = "workspace__fields";
+  workspace.append(side, previewContainer, elementsContainer);
+  main.append(launchContainer, workspace);
   shell.appendChild(main);
+
+  /** `<wuik-tabs>` has no API to select a tab: its rendered tab button is activated, as a click does. */
+  function openModelSection(): void {
+    const index = sections.findIndex((section) => section.key === "model");
+    const buttons =
+      tabs.shadowRoot?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+    buttons?.[index]?.click();
+  }
+
+  /** `<wuik-tabs>` has no relabel API: the panel and its rendered tab button are rewritten in place. */
+  function retranslateTabs(): void {
+    const buttons =
+      tabs.shadowRoot?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+    sections.forEach((section, index) => {
+      const label = t(section.label[0], section.label[1]);
+      tabPanels[index]?.setAttribute("label", label);
+      const button = buttons?.[index];
+      if (button) button.textContent = label;
+    });
+  }
 
   root.appendChild(shell);
 
@@ -388,6 +714,11 @@ export function renderApp(
   // .vibe/decisions/008-i18n-integration-approach.md.
   currentUnsubscribeLocaleChange = onLocaleChange(() => {
     localeSwitcher.setAttribute("label", t("app.languageLabel", "Language"));
+    openButton.textContent = t("shell.openStage", "Open another stage…");
+    showThemeButton();
+    showLaunchTexts();
+    retranslateTabs();
+    showUnsavedState();
     undoRedoControls.undoButton.textContent = t("actions.undo", "Undo");
     undoRedoControls.redoButton.textContent = t("actions.redo", "Redo");
     applyShortcutHint(
@@ -402,12 +733,23 @@ export function renderApp(
       "actions.redo",
       "Redo",
     );
+    const addButton = layersContainer.querySelector<HTMLElement>(
+      '[data-action="add-element"]',
+    );
+    if (addButton) {
+      applyShortcutHint(
+        addButton,
+        "add-element",
+        "actions.addElement",
+        "Add BG Element",
+      );
+    }
     if (saveExportHandle) {
       applyShortcutHint(
         saveExportHandle.button,
         "save-export",
         "actions.saveExport",
-        "Save / Export",
+        "Save",
       );
     }
 
@@ -416,7 +758,9 @@ export function renderApp(
       renderCharacteristicsEditor(characteristicsContainer, loadedStage, {
         onChange: handleCharacteristicsChange,
       });
-      renderModelEditor(modelEditorContainer, loadedStage);
+      renderModelEditor(modelEditorContainer, loadedStage, {
+        onChange: documentChanged,
+      });
       rerenderElements?.();
     }
     refreshWizard();

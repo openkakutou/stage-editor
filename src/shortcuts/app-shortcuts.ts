@@ -18,7 +18,7 @@
 import type { ShortcutAction, ShortcutManager } from "@openkakutou/web-ui-kit";
 
 export const APP_SHORTCUT_ACTIONS: readonly ShortcutAction[] = [
-  { id: "save-export", label: "Save / Export", defaultKey: "Ctrl+S" },
+  { id: "save-export", label: "Save", defaultKey: "Ctrl+S" },
   { id: "undo", label: "Undo", defaultKey: "Ctrl+Z" },
   { id: "redo", label: "Redo", defaultKey: "Ctrl+Y" },
   { id: "add-element", label: "Add BG Element", defaultKey: "Ctrl+Shift+A" },

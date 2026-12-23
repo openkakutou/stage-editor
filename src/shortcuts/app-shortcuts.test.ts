@@ -66,7 +66,7 @@ describe("registerAppShortcuts", () => {
     expect(manager.list()).toEqual([
       {
         id: "save-export",
-        label: "Save / Export",
+        label: "Save",
         key: "Ctrl+S",
         isDefault: true,
       },

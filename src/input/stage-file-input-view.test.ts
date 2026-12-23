@@ -1,3 +1,4 @@
+import "@openkakutou/web-ui-kit";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -35,45 +36,28 @@ function withRelativePath(file: File, relativePath: string): File {
   return file;
 }
 
-function fakeFileEntry(fullPath: string, file: File) {
-  return {
-    isFile: true,
-    isDirectory: false,
-    fullPath,
-    file: (success: (file: File) => void) => success(file),
-  };
-}
-
-/** jsdom's DragEvent does not implement DataTransfer, so it is stubbed directly. */
-function dispatchDrop(target: Element, entries: unknown[]): void {
-  const event = new Event("drop", { bubbles: true, cancelable: true });
-  Object.defineProperty(event, "dataTransfer", {
-    value: {
-      items: entries.map((entry) => ({ webkitGetAsEntry: () => entry })),
-    },
-  });
-  target.dispatchEvent(event);
-}
-
-function picker(root: HTMLElement): HTMLInputElement {
-  return root.querySelector('input[type="file"]') as HTMLInputElement;
+function dropZone(root: HTMLElement): HTMLElement {
+  return root.querySelector("wuik-file-drop-zone") as HTMLElement;
 }
 
 function status(root: HTMLElement): HTMLElement {
   return root.querySelector('[role="status"]') as HTMLElement;
 }
 
-function dropZone(root: HTMLElement): HTMLElement {
-  return root.querySelector(".stage-file-input__dropzone") as HTMLElement;
-}
-
 async function selectViaPicker(
   root: HTMLElement,
   files: File[],
 ): Promise<void> {
-  const input = picker(root);
-  Object.defineProperty(input, "files", { value: files, configurable: true });
-  input.dispatchEvent(new Event("change", { bubbles: true }));
+  // What the kit's drop zone reports for a chosen or dropped folder.
+  dropZone(root).dispatchEvent(
+    new CustomEvent("wuik-files-selected", {
+      bubbles: true,
+      detail: {
+        files,
+        paths: files.map((file) => file.webkitRelativePath || file.name),
+      },
+    }),
+  );
   await vi.waitFor(() => {
     if (status(root).textContent?.includes("Reading")) {
       throw new Error("still loading");
@@ -98,7 +82,7 @@ describe("renderStageFileInput", () => {
     });
 
     expect(root.textContent?.toLowerCase()).toContain("folder");
-    expect(picker(root).getAttribute("webkitdirectory")).not.toBeNull();
+    expect(dropZone(root).hasAttribute("directory")).toBe(true);
   });
 
   it("auto-loads and reports success when exactly one candidate is picked, with its sprite sheet resolved", async () => {
@@ -209,19 +193,22 @@ describe("renderStageFileInput", () => {
     ).toBe(true);
   });
 
-  it("gathers dropped folder contents and loads the stage the same way as the picker", async () => {
-    const onLoaded = vi.fn();
+  it("gives the drop zone the error look when a folder could not be loaded, and clears it on reset", async () => {
     const root = document.createElement("div");
-    renderStageFileInput(root, { onLoaded, bridgeOptions: testBridgeOptions });
-
-    dispatchDrop(dropZone(root), [
-      fakeFileEntry("/pack/stage.def", makeFile("stage.def", sampleDefText)),
-      fakeFileEntry("/pack/stage0.sff", makeFile("stage0.sff", "sff-bytes")),
-    ]);
-
-    await vi.waitFor(() => {
-      expect(onLoaded).toHaveBeenCalledTimes(1);
+    renderStageFileInput(root, {
+      onLoaded: vi.fn(),
+      bridgeOptions: testBridgeOptions,
     });
+
+    await selectViaPicker(root, [
+      withRelativePath(makeFile("readme.txt"), "pack/readme.txt"),
+    ]);
+    expect(dropZone(root).hasAttribute("error")).toBe(true);
+
+    root
+      .querySelector('[data-action="reset"]')
+      ?.dispatchEvent(new Event("click", { bubbles: true }));
+    expect(dropZone(root).hasAttribute("error")).toBe(false);
   });
 
   it("fully clears a previous error before a newly picked folder starts loading", async () => {

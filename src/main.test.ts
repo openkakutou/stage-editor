@@ -16,7 +16,27 @@ import { appShortcutManager } from "./shortcuts/app-shortcut-manager.ts";
 import { resetWasmBridgeForTests } from "./wasm/bridge.ts";
 import type { WasmBridgeOptions } from "./wasm/bridge.ts";
 
+// jsdom has no 2D canvas: the stage drawing (viewer/canvas-draw.ts, checked in
+// a real browser by the visual suite) is replaced by a no-op here.
+vi.mock("./viewer/canvas-draw.ts", () => ({
+  defaultDrawComposition: () => {},
+}));
+
 const publicWasmDir = path.resolve(import.meta.dirname, "..", "public", "wasm");
+// The stage drawing asks the real WASM module through the bridge's default
+// fetch: serve its two files from public/wasm as a browser would.
+vi.stubGlobal("fetch", async (url: string) => {
+  const bytes = readFileSync(path.join(publicWasmDir, path.basename(url)));
+  return {
+    ok: true,
+    status: 200,
+    statusText: "OK",
+    text: async () => bytes.toString("utf-8"),
+    arrayBuffer: async () =>
+      bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+  };
+});
+
 const testBridgeOptions: WasmBridgeOptions = {
   fetchWasmExecSource: async () =>
     readFileSync(path.join(publicWasmDir, "wasm_exec.js"), "utf-8"),
@@ -34,11 +54,18 @@ function withRelativePath(file: File, relativePath: string): File {
 }
 
 async function selectFolder(root: HTMLElement, files: File[]): Promise<void> {
-  const input = root.querySelector('input[type="file"]') as HTMLInputElement;
-  Object.defineProperty(input, "files", { value: files, configurable: true });
-  input.dispatchEvent(new Event("change", { bubbles: true }));
+  const zone = root.querySelector("wuik-file-drop-zone") as HTMLElement;
+  zone.dispatchEvent(
+    new CustomEvent("wuik-files-selected", {
+      bubbles: true,
+      detail: {
+        files,
+        paths: files.map((file) => file.webkitRelativePath || file.name),
+      },
+    }),
+  );
   await vi.waitFor(() => {
-    const status = root.querySelector('[role="status"]');
+    const status = root.querySelector('.stage-file-input [role="status"]');
     if (status?.textContent?.includes("Reading"))
       throw new Error("still loading");
   });
@@ -57,8 +84,9 @@ describe("renderApp", () => {
     expect(toolbar?.tagName.toLowerCase()).toBe("wuik-toolbar");
     expect(toolbar?.getAttribute("role")).toBe("banner");
     expect(toolbar?.querySelector(".app-title")?.textContent).toBe(
-      "Stage Editor — v0.1.0",
+      "Stage Editor",
     );
+    expect(toolbar?.querySelector(".app-version")?.textContent).toBe("v0.1.0");
 
     const main = shell?.querySelector("main");
     expect(main).not.toBeNull();
@@ -84,7 +112,7 @@ describe("renderApp", () => {
 
     renderApp(root, "0.1.0");
 
-    expect(root.querySelector('input[type="file"]')).not.toBeNull();
+    expect(root.querySelector("wuik-file-drop-zone")).not.toBeNull();
   });
 
   it("does not slot anything into the sidebar region", () => {
@@ -95,15 +123,17 @@ describe("renderApp", () => {
     expect(root.querySelector('[slot="sidebar"]')).toBeNull();
   });
 
-  it("does not add any save/dirty-state affordance before real editing exists", () => {
+  it("offers no Save, no Open another stage and no unsaved mark before a stage is open", () => {
+    resetStageDocumentForTests();
     const root = document.createElement("div");
 
     renderApp(root, "0.1.0");
 
-    // No editing UI exists yet (later backlog items) — a disabled save
-    // button or "unsaved changes" indicator here would be a permanently
-    // non-functional control, not a useful signal.
-    expect(root.querySelector('[class*="save"], [class*="dirty"]')).toBeNull();
+    expect(root.querySelector('[data-action="save-export"]')).toBeNull();
+    expect(
+      root.querySelector<HTMLElement>('[data-action="open-stage"]')?.hidden,
+    ).toBe(true);
+    expect(root.querySelector<HTMLElement>(".app-unsaved")?.hidden).toBe(true);
   });
 
   it("replaces previous content instead of appending on repeated renders", () => {
@@ -114,8 +144,9 @@ describe("renderApp", () => {
 
     expect(root.querySelectorAll("wuik-app-shell")).toHaveLength(1);
     expect(root.querySelector('[slot="toolbar"] .app-title')?.textContent).toBe(
-      "Stage Editor — v0.2.0",
+      "Stage Editor",
     );
+    expect(root.querySelector(".app-version")?.textContent).toBe("v0.2.0");
   });
 
   it("renders without throwing and keeps a valid structure when given an empty version string", () => {
@@ -123,8 +154,9 @@ describe("renderApp", () => {
 
     expect(() => renderApp(root, "")).not.toThrow();
     expect(root.querySelector('[slot="toolbar"] .app-title')?.textContent).toBe(
-      "Stage Editor — v",
+      "Stage Editor",
     );
+    expect(root.querySelector(".app-version")?.textContent).toBe("v");
   });
 });
 
@@ -173,6 +205,20 @@ describe("renderApp — stage document store integration", () => {
   });
 });
 
+/** The question the app asked in its dialog, or `null` when none is open. */
+function openQuestion(): HTMLElement | null {
+  return document.querySelector<HTMLElement>("wuik-dialog.confirm-dialog");
+}
+
+/** Answers the open question; the answer reaches the app a microtask later. */
+async function answerQuestion(action: "confirm-dialog" | "cancel-dialog") {
+  openQuestion()
+    ?.querySelector<HTMLElement>(`[data-action="${action}"]`)
+    ?.click();
+  await Promise.resolve();
+  await Promise.resolve();
+}
+
 function blankStageButton(root: HTMLElement): HTMLElement {
   const button = root.querySelector<HTMLElement>(
     '[data-action="new-stage-blank"]',
@@ -189,7 +235,7 @@ describe("renderApp — New Stage Wizard integration", () => {
     renderApp(root, "0.1.0");
 
     expect(blankStageButton(root)).not.toBeNull();
-    expect(root.querySelector('input[type="file"]')).not.toBeNull();
+    expect(root.querySelector("wuik-file-drop-zone")).not.toBeNull();
   });
 
   it("creating a blank stage stores it and mounts the characteristics editor, with no file ever loaded", () => {
@@ -215,7 +261,7 @@ describe("renderApp — New Stage Wizard integration", () => {
     root.remove();
   });
 
-  it("prompts before discarding an edited stage, and does nothing when declined", () => {
+  it("asks in a dialog before discarding an edited stage, and does nothing when declined", async () => {
     resetStageDocumentForTests();
     const root = document.createElement("div");
     renderApp(root, "0.1.0");
@@ -225,12 +271,12 @@ describe("renderApp — New Stage Wizard integration", () => {
     doc.stage.name = "Edited";
     expect(hasUnsavedStageChanges()).toBe(true);
 
-    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false);
     blankStageButton(root).click();
 
-    expect(confirmSpy).toHaveBeenCalledOnce();
+    expect(openQuestion()).not.toBeNull();
+    await answerQuestion("cancel-dialog");
+    expect(openQuestion()).toBeNull();
     expect(getStageDocument()?.stage.name).toBe("Edited");
-    confirmSpy.mockRestore();
   });
 });
 
@@ -307,7 +353,7 @@ describe("renderApp — undo/redo integration (backlog item 008)", () => {
     expect(getStageDocument()?.stage.elements).toHaveLength(1);
   });
 
-  it("clears the undo history when a new stage document replaces the current one", () => {
+  it("clears the undo history when a new stage document replaces the current one", async () => {
     resetStageDocumentForTests();
     resetCommandStackForTests();
     const root = document.createElement("div");
@@ -328,8 +374,8 @@ describe("renderApp — undo/redo integration (backlog item 008)", () => {
 
     // Discard the edited stage and start a fresh one — the discard
     // confirmation is accepted so creation actually proceeds.
-    vi.spyOn(window, "confirm").mockReturnValue(true);
     blankStageButton(root).click();
+    await answerQuestion("confirm-dialog");
 
     expect(commandStack.canUndo).toBe(false);
     expect(commandStack.canRedo).toBe(false);
@@ -337,10 +383,6 @@ describe("renderApp — undo/redo integration (backlog item 008)", () => {
     vi.restoreAllMocks();
   });
 });
-
-function checkboxes(root: HTMLElement): HTMLInputElement[] {
-  return Array.from(root.querySelectorAll('[data-action="select-element"]'));
-}
 
 function dispatchShortcut(
   target: EventTarget,
@@ -448,9 +490,7 @@ describe("renderApp — keyboard shortcuts wiring (backlog item 009)", () => {
     root
       .querySelector<HTMLElement>('[data-action="add-element"]')
       ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    checkboxes(root)[0].dispatchEvent(
-      new MouseEvent("click", { bubbles: true }),
-    );
+    // Adding selects the new element: that is what Delete removes.
     expect(getStageDocument()?.stage.elements).toHaveLength(1);
 
     dispatchShortcut(window, { key: "Delete" });
@@ -468,9 +508,6 @@ describe("renderApp — keyboard shortcuts wiring (backlog item 009)", () => {
     root
       .querySelector<HTMLElement>('[data-action="add-element"]')
       ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    checkboxes(root)[0].dispatchEvent(
-      new MouseEvent("click", { bubbles: true }),
-    );
     const nameInput = root.querySelector<HTMLInputElement>(
       "#characteristics-editor-name",
     );
@@ -556,7 +593,7 @@ describe("renderApp — shortcuts panel and discoverability (backlog item 009)",
     const addElementButton = root.querySelector<HTMLElement>(
       '[data-action="add-element"]',
     );
-    expect(saveExportButton?.title).toBe("Save / Export (Ctrl+S)");
+    expect(saveExportButton?.title).toBe("Save (Ctrl+S)");
     expect(saveExportButton?.getAttribute("aria-keyshortcuts")).toBe("Ctrl+S");
     expect(undoButtonEl?.title).toBe("Undo (Ctrl+Z)");
     expect(addElementButton?.title).toBe("Add BG Element (Ctrl+Shift+A)");
@@ -573,7 +610,7 @@ describe("renderApp — shortcuts panel and discoverability (backlog item 009)",
     const saveExportButton = root.querySelector<HTMLElement>(
       '[data-action="save-export"]',
     );
-    expect(saveExportButton?.title).toBe("Save / Export (Ctrl+E)");
+    expect(saveExportButton?.title).toBe("Save (Ctrl+E)");
   });
 
   it("keeps the Add BG Element shortcut hint on the button across a structural rerender triggered by the editor's own internal action, not just the initial mount", () => {
@@ -657,7 +694,7 @@ describe("renderApp — live locale switching (backlog item 010)", () => {
         ?.textContent,
     ).toBe("Nom");
     expect(root.querySelector('[data-action="add-element"]')?.textContent).toBe(
-      "Ajouter un élément",
+      "Ajouter",
     );
     expect(blankStageButton(root).textContent).toBe("Stage vierge");
 
@@ -685,3 +722,203 @@ function beforeEachResets(): void {
     globalThis.localStorage.clear();
   });
 }
+
+describe("renderApp — the work shell", () => {
+  function editName(root: HTMLElement, value: string): void {
+    const nameInput = root.querySelector<HTMLInputElement>(
+      "#characteristics-editor-name",
+    );
+    if (!nameInput) throw new Error("no name input");
+    nameInput.value = value;
+    nameInput.dispatchEvent(new Event("input"));
+  }
+
+  function unsavedMark(root: HTMLElement): string | undefined {
+    return root.querySelector<HTMLElement>(".app-unsaved")?.dataset.state;
+  }
+
+  it("shows the file name and that nothing is unsaved as soon as a stage is open", () => {
+    resetStageDocumentForTests();
+    resetCommandStackForTests();
+    const root = document.createElement("div");
+    renderApp(root, "0.1.0");
+
+    blankStageButton(root).click();
+
+    const mark = root.querySelector<HTMLElement>(".app-unsaved");
+    expect(mark?.hidden).toBe(false);
+    expect(mark?.textContent).toBe("All changes saved");
+    expect(root.querySelector(".app-stage-name")?.textContent).toBe(
+      getStageDocument()?.fileName,
+    );
+  });
+
+  it("marks unsaved changes after an edit, and clears the mark when the edit is undone", () => {
+    resetStageDocumentForTests();
+    resetCommandStackForTests();
+    const root = document.createElement("div");
+    renderApp(root, "0.1.0");
+    blankStageButton(root).click();
+
+    editName(root, "Renamed");
+    expect(unsavedMark(root)).toBe("unsaved");
+    expect(root.querySelector(".app-unsaved")?.textContent).toBe(
+      "Unsaved changes",
+    );
+
+    undoButton(root).click();
+    expect(unsavedMark(root)).toBe("saved");
+    redoButton(root).click();
+    expect(unsavedMark(root)).toBe("unsaved");
+  });
+
+  it("asks before 'Open another stage…' drops unsaved changes, and stays on the stage when declined", async () => {
+    resetStageDocumentForTests();
+    resetCommandStackForTests();
+    const root = document.createElement("div");
+    renderApp(root, "0.1.0");
+    blankStageButton(root).click();
+    editName(root, "Renamed");
+
+    root.querySelector<HTMLElement>('[data-action="open-stage"]')?.click();
+
+    expect(openQuestion()).not.toBeNull();
+    await answerQuestion("cancel-dialog");
+    expect(root.querySelector<HTMLElement>(".launch")?.hidden).toBe(true);
+    expect(root.querySelector<HTMLElement>(".workspace")?.hidden).toBe(false);
+
+    root.querySelector<HTMLElement>('[data-action="open-stage"]')?.click();
+    await answerQuestion("confirm-dialog");
+
+    expect(root.querySelector<HTMLElement>(".launch")?.hidden).toBe(false);
+    expect(root.querySelector<HTMLElement>(".workspace")?.hidden).toBe(true);
+    // The stage is only dropped when another one loads: it is still there to go back to.
+    expect(getStageDocument()?.stage.name).toBe("Renamed");
+  });
+
+  it("does not ask when there is nothing to lose, and does not ask the wizard a second time after the user agreed", async () => {
+    resetStageDocumentForTests();
+    resetCommandStackForTests();
+    const root = document.createElement("div");
+    renderApp(root, "0.1.0");
+    blankStageButton(root).click();
+
+    root.querySelector<HTMLElement>('[data-action="open-stage"]')?.click();
+    expect(openQuestion()).toBeNull();
+
+    editName(root, "Renamed");
+    root.querySelector<HTMLElement>('[data-action="back-to-stage"]')?.click();
+    root.querySelector<HTMLElement>('[data-action="open-stage"]')?.click();
+    expect(openQuestion()).not.toBeNull();
+    await answerQuestion("confirm-dialog");
+    blankStageButton(root).click();
+
+    expect(openQuestion()).toBeNull();
+    expect(getStageDocument()?.stage.name).toBe("New Stage");
+  });
+
+  it("switches the theme from the toolbar and remembers it", () => {
+    window.localStorage.removeItem("stage-editor-theme");
+    const root = document.createElement("div");
+    renderApp(root, "0.1.0");
+    const before = document.documentElement.getAttribute("data-theme");
+
+    root.querySelector<HTMLElement>('[data-action="toggle-theme"]')?.click();
+
+    const after = document.documentElement.getAttribute("data-theme");
+    expect(after).not.toBe(before);
+    expect(window.localStorage.getItem("stage-editor-theme")).toBe(after);
+  });
+
+  it("selects an element from its layer row and shows its fields in place of the hint", () => {
+    resetStageDocumentForTests();
+    resetCommandStackForTests();
+    const root = document.createElement("div");
+    renderApp(root, "0.1.0");
+    root
+      .querySelector<HTMLElement>('[data-action="new-stage-template"]')
+      ?.click();
+    const rows = root.querySelectorAll<HTMLElement>("wuik-list-row");
+    expect(rows.length).toBeGreaterThan(0);
+    expect(root.querySelector('[data-field="startX"]')).toBeNull();
+
+    rows[0]?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+
+    expect(root.querySelector('[data-field="startX"]')).not.toBeNull();
+    expect(rows[0]?.hasAttribute("selected")).toBe(true);
+  });
+
+  it("shows the batch fields once two layers are selected with Shift, and edits both elements together", () => {
+    resetStageDocumentForTests();
+    resetCommandStackForTests();
+    const root = document.createElement("div");
+    renderApp(root, "0.1.0");
+    root
+      .querySelector<HTMLElement>('[data-action="new-stage-template"]')
+      ?.click();
+    const rows = root.querySelectorAll<HTMLElement>("wuik-list-row");
+    rows[0]?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+
+    rows[1]?.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, shiftKey: true }),
+    );
+
+    expect(
+      root.querySelector(".elements-editor__batch-toolbar"),
+    ).not.toBeNull();
+    expect(root.querySelector('[data-field="startX"]')).toBeNull();
+    const deltaX = root.querySelector<HTMLInputElement>(
+      '[data-field="batch-delta-x"]',
+    );
+    if (!deltaX) throw new Error("no batch field");
+    deltaX.value = "5";
+    deltaX.dispatchEvent(new Event("input"));
+    root
+      .querySelector<HTMLElement>('[data-action="apply-offset"]')
+      ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    const elements = getStageDocument()?.stage.elements ?? [];
+    expect(elements.map((element) => element.startX)).toEqual([5, 5]);
+    undoButton(root).click();
+    expect(elements.map((element) => element.startX)).toEqual([0, 0]);
+  });
+
+  it("Remove in the layer list deletes the selected layers, and Undo brings them back", () => {
+    resetStageDocumentForTests();
+    resetCommandStackForTests();
+    const root = document.createElement("div");
+    renderApp(root, "0.1.0");
+    root
+      .querySelector<HTMLElement>('[data-action="new-stage-template"]')
+      ?.click();
+    const rows = root.querySelectorAll<HTMLElement>("wuik-list-row");
+    rows[0]?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    rows[1]?.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, shiftKey: true }),
+    );
+
+    root.querySelector<HTMLElement>('[data-action="remove-elements"]')?.click();
+    expect(getStageDocument()?.stage.elements).toHaveLength(0);
+    expect(root.querySelectorAll("wuik-list-row")).toHaveLength(0);
+
+    undoButton(root).click();
+    expect(getStageDocument()?.stage.elements).toHaveLength(2);
+    expect(root.querySelectorAll("wuik-list-row")).toHaveLength(2);
+  });
+
+  it("selects the element a click on the stage picked, from the layer list's point of view", () => {
+    resetStageDocumentForTests();
+    resetCommandStackForTests();
+    const root = document.createElement("div");
+    renderApp(root, "0.1.0");
+    root
+      .querySelector<HTMLElement>('[data-action="new-stage-template"]')
+      ?.click();
+    const rows = root.querySelectorAll<HTMLElement>("wuik-list-row");
+
+    // Same state as a click on the stage would leave: the row of that element is marked.
+    rows[1]?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+
+    expect(rows[1]?.hasAttribute("selected")).toBe(true);
+    expect(rows[0]?.hasAttribute("selected")).toBe(false);
+  });
+});

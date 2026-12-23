@@ -140,7 +140,8 @@ describe("saveStage", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) throw new Error("expected ok result");
     const text = new TextDecoder().decode(result.bytes);
-    expect(text).toContain('name = "Renamed Room"');
+    // The library (v0.34) changes the line of a value as the file writes it (name has no quotes in this file) and adds a missing key.
+    expect(text).toContain("name = Renamed Room");
     expect(text).toContain('author = "New Author"');
   });
 

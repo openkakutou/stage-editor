@@ -8,16 +8,19 @@ import {
 // same document store object reference, no re-parse needed) back to `.def`
 // bytes through the WASM bridge's write surface, and triggers a browser
 // download of the result. Round-trip fidelity (byte-identical when
-// unedited, minimal-diff when a single field changed) is a property of
-// `stage`'s own `SerializeDef`, already proven at the bridge layer
-// (`wasm/bridge.test.ts`'s own round-trip tests) — this module's own job
-// is only to wire the UI to it faithfully and surface a failure clearly,
+// unedited; any other edit makes `stage` rewrite the whole file and drop
+// what it does not model, see save-loss.ts, which this module uses to ask
+// before overwriting) is a property of `stage`'s own `SerializeDef`. This
+// module's own job is only to wire the UI to it faithfully and surface a
+// failure clearly,
 // never silently producing a corrupt or empty file.
 import { onLocaleChange, t } from "../i18n/i18n.ts";
+import { askConfirmation } from "../shell/confirm-dialog.ts";
 import {
   type WasmBridgeOptions,
   saveStage as defaultSaveStage,
 } from "../wasm/bridge.ts";
+import { type LostContent, findLostContent } from "./save-loss.ts";
 
 /**
  * Triggers a browser download of `bytes` as `fileName` via a throwaway
@@ -50,6 +53,8 @@ export interface SaveExportOptions {
   saveStage?: typeof defaultSaveStage;
   /** Forwarded to the default saveStage; ignored if saveStage is overridden. */
   bridgeOptions?: WasmBridgeOptions;
+  /** Asks whether to save although the file will lose content (comments, sections, keys). Defaults to the kit's dialog; injectable for testing. */
+  confirmLoss?: (message: string) => boolean | Promise<boolean>;
   /** Triggers the browser download. Defaults to the real object-URL download; injectable for testing. */
   triggerDownload?: (bytes: Uint8Array, fileName: string) => void;
   /** Clears unsaved-changes tracking after a successful save. Defaults to the real document store; injectable for testing. */
@@ -75,6 +80,39 @@ export interface SaveExportHandle {
    * already applies to `bindShortcutLabel`'s own return value.
    */
   unsubscribeLocale(): void;
+}
+
+function hasLoss(lost: LostContent): boolean {
+  return lost.comments > 0 || lost.sections.length > 0 || lost.keys > 0;
+}
+
+/** The question asked before a save that rewrites the file and drops some of it. */
+function lossMessage(lost: LostContent): string {
+  const parts: string[] = [];
+  if (lost.sections.length > 0) {
+    parts.push(
+      t("saveExport.lostSections", "sections: {{names}}", {
+        names: lost.sections.join(", "),
+      }),
+    );
+  }
+  if (lost.keys > 0) {
+    parts.push(
+      t("saveExport.lostKeys", "keys: {{count}}", { count: String(lost.keys) }),
+    );
+  }
+  if (lost.comments > 0) {
+    parts.push(
+      t("saveExport.lostComments", "comments: {{count}}", {
+        count: String(lost.comments),
+      }),
+    );
+  }
+  return t(
+    "saveExport.lossConfirm",
+    "Saving rewrites this file, and these parts of the original are not kept: {{details}}.",
+    { details: parts.join("; ") },
+  );
 }
 
 /**
@@ -106,12 +144,21 @@ export function renderSaveExport(
   const getStageDocument = options.getStageDocument ?? defaultGetStageDocument;
   const saveStageFn = options.saveStage ?? defaultSaveStage;
   const triggerDownload = options.triggerDownload ?? defaultTriggerDownload;
+  const confirmLoss =
+    options.confirmLoss ??
+    ((message: string) =>
+      askConfirmation({
+        heading: t("saveExport.lossHeading", "This file will lose content"),
+        message,
+        confirmLabel: t("saveExport.lossConfirmLabel", "Save anyway"),
+        cancelLabel: t("saveExport.lossCancelLabel", "Cancel"),
+      }));
   const markStageDocumentSaved =
     options.markStageDocumentSaved ?? defaultMarkStageDocumentSaved;
 
   const button = document.createElement("wuik-button");
   button.dataset.action = "save-export";
-  button.textContent = t("actions.saveExport", "Save / Export");
+  button.textContent = t("actions.saveExport", "Save");
 
   const status = document.createElement("p");
   status.className = "save-export__status";
@@ -133,10 +180,14 @@ export function renderSaveExport(
         });
         return;
       case "error":
-        // A raw error message from the WASM bridge (Go-side), not this
-        // app's own UI copy — shown verbatim, never translated, same rule
+        // The module's own message (Go-side, it names the field) is shown
+        // verbatim after the app's own sentence, never translated, same rule
         // as raw stage data. See .vibe/decisions/008.
-        status.textContent = currentStatus.message;
+        status.textContent = t(
+          "saveExport.failed",
+          "The file was not saved. The stage library says: {{message}}",
+          { message: currentStatus.message },
+        );
         return;
     }
   }
@@ -147,19 +198,36 @@ export function renderSaveExport(
 
     currentStatus = { kind: "saving" };
     applyStatus();
-    saveStageFn(doc.defBytes, doc.stage, options.bridgeOptions).then(
-      (result) => {
-        if (!result.ok) {
-          currentStatus = { kind: "error", message: result.error };
-          applyStatus();
-          return;
-        }
-        triggerDownload(result.bytes, doc.fileName);
-        markStageDocumentSaved();
-        currentStatus = { kind: "saved", fileName: doc.fileName };
-        applyStatus();
-      },
-    );
+    void saveAndDownload(doc);
+  }
+
+  async function saveAndDownload(doc: StageDocument): Promise<void> {
+    let result: Awaited<ReturnType<typeof saveStageFn>>;
+    try {
+      result = await saveStageFn(
+        doc.defBytes,
+        doc.stage,
+        options.bridgeOptions,
+      );
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      result = { ok: false, error: message };
+    }
+    if (!result.ok) {
+      currentStatus = { kind: "error", message: result.error };
+      applyStatus();
+      return;
+    }
+    const lost = findLostContent(doc.defBytes, result.bytes);
+    if (hasLoss(lost) && !(await confirmLoss(lossMessage(lost)))) {
+      currentStatus = { kind: "idle" };
+      applyStatus();
+      return;
+    }
+    triggerDownload(result.bytes, doc.fileName);
+    markStageDocumentSaved();
+    currentStatus = { kind: "saved", fileName: doc.fileName };
+    applyStatus();
   }
 
   button.addEventListener("click", triggerSaveExport);
@@ -167,7 +235,7 @@ export function renderSaveExport(
   root.append(button, status);
 
   const unsubscribeLocale = onLocaleChange(() => {
-    button.textContent = t("actions.saveExport", "Save / Export");
+    button.textContent = t("actions.saveExport", "Save");
     applyStatus();
   });
 

@@ -77,7 +77,7 @@ async function saveAndReload(stage: StageData) {
 function chooseInRow(stage: StageData, value: string): void {
   const root = document.createElement("div");
   renderElementsEditor(root, stage, spriteGroups, {
-    expandedRows: new Set([0]),
+    selectedElements: new Set(stage.elements ?? []),
   });
   const select = root.querySelector<HTMLSelectElement>('[data-field="sprite"]');
   if (!select) throw new Error("no sprite select");
@@ -118,10 +118,13 @@ describe("a sprite chosen for an element read without spriteno", () => {
   it("is saved when it comes from the batch sprite reassignment", async () => {
     const stage = await load();
     const root = document.createElement("div");
-    renderElementsEditor(root, stage, spriteGroups, {});
-    root
-      .querySelector<HTMLInputElement>('input[type="checkbox"]')
-      ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    // The batch fields show from two selected elements on.
+    const first = stage.elements?.[0];
+    if (!first) throw new Error("no element");
+    stage.elements = [first, structuredClone(first)];
+    renderElementsEditor(root, stage, spriteGroups, {
+      selectedElements: new Set(stage.elements),
+    });
     const batch = root.querySelector<HTMLSelectElement>(
       '[data-field="batch-sprite"]',
     );
@@ -144,7 +147,7 @@ describe("a sprite chosen for an element read without spriteno", () => {
     const root = document.createElement("div");
     const commands: { undo: () => void }[] = [];
     renderElementsEditor(root, stage, spriteGroups, {
-      expandedRows: new Set([0]),
+      selectedElements: new Set(stage.elements ?? []),
       onChange: (command) => commands.push(command),
     });
     const select = root.querySelector<HTMLSelectElement>(

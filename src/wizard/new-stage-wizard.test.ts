@@ -73,7 +73,7 @@ describe("renderNewStageWizard", () => {
     expect(created.stage.elements?.length).toBeGreaterThan(0);
   });
 
-  it("asks for confirmation, naming the consequence, before discarding unsaved changes", () => {
+  it("asks for confirmation, naming the consequence, before discarding unsaved changes", async () => {
     const root = document.createElement("div");
     const onCreated = vi.fn();
     const confirmDiscard = vi.fn().mockReturnValue(true);
@@ -86,10 +86,12 @@ describe("renderNewStageWizard", () => {
     blankButton(root).click();
 
     expect(confirmDiscard).toHaveBeenCalledOnce();
-    expect(onCreated).toHaveBeenCalledOnce();
+    await vi.waitFor(() => {
+      expect(onCreated).toHaveBeenCalledOnce();
+    });
   });
 
-  it("never creates a new stage, and leaves nothing changed, when the user declines to discard", () => {
+  it("never creates a new stage, and leaves nothing changed, when the user declines to discard", async () => {
     const root = document.createElement("div");
     const onCreated = vi.fn();
 
@@ -100,6 +102,7 @@ describe("renderNewStageWizard", () => {
     });
     blankButton(root).click();
     templateButton(root).click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(onCreated).not.toHaveBeenCalled();
   });

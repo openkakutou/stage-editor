@@ -171,4 +171,17 @@ describe("hasUnsavedStageChanges", () => {
 
     expect(hasUnsavedStageChanges()).toBe(false);
   });
+
+  it("stays clean when the editor turns a stage's missing element list (null) into an empty one", () => {
+    // A stage with no BG element (a 3D one) loads with `elements: null`; the
+    // elements editor sets `[]` on rendering. The file does not differ.
+    setStageDocument(loaded("model.def"));
+    const doc = getStageDocument();
+    if (!doc) throw new Error("expected a loaded document");
+    expect(doc.stage.elements).toBeNull();
+
+    doc.stage.elements = [];
+
+    expect(hasUnsavedStageChanges()).toBe(false);
+  });
 });

@@ -107,9 +107,10 @@ describe("renderSaveExport", () => {
 
   it("marks the document as saved (clearing unsaved-changes tracking) on a successful save", async () => {
     const root = document.createElement("div");
-    const saveStage = vi
-      .fn()
-      .mockResolvedValue({ ok: true, bytes: new Uint8Array() } as SaveResult);
+    const saveStage = vi.fn().mockResolvedValue({
+      ok: true,
+      bytes: new TextEncoder().encode("[Info]\nname = Training Room\n"),
+    } as SaveResult);
     const markStageDocumentSaved = vi.fn();
 
     renderSaveExport(root, {
@@ -146,7 +147,7 @@ describe("renderSaveExport", () => {
       ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     await vi.waitFor(() => {
       expect(root.querySelector(".save-export__status")?.textContent).toBe(
-        "bad stage",
+        "The file was not saved. The stage library says: bad stage",
       );
     });
 
@@ -217,9 +218,10 @@ describe("renderSaveExport — trigger handle for the keyboard shortcut dispatch
 
   it("triggerSaveExport() does the exact same thing as clicking the button", async () => {
     const root = document.createElement("div");
-    const saveStage = vi
-      .fn()
-      .mockResolvedValue({ ok: true, bytes: new Uint8Array() } as SaveResult);
+    const saveStage = vi.fn().mockResolvedValue({
+      ok: true,
+      bytes: new TextEncoder().encode("[Info]\nname = Training Room\n"),
+    } as SaveResult);
     const triggerDownload = vi.fn();
 
     const handle = renderSaveExport(root, {
@@ -253,9 +255,10 @@ describe("renderSaveExport — live locale switching (backlog item 010)", () => 
   it("retranslates the button and the already-shown 'saved' status in place on a locale change", async () => {
     const root = document.createElement("div");
     const i18n = await initAppI18n();
-    const saveStage = vi
-      .fn()
-      .mockResolvedValue({ ok: true, bytes: new Uint8Array() } as SaveResult);
+    const saveStage = vi.fn().mockResolvedValue({
+      ok: true,
+      bytes: new TextEncoder().encode("[Info]\nname = Training Room\n"),
+    } as SaveResult);
 
     const handle = renderSaveExport(root, {
       getStageDocument: () => document_({ fileName: "arena.def" }),
@@ -271,12 +274,139 @@ describe("renderSaveExport — live locale switching (backlog item 010)", () => 
 
     await i18n.changeLanguage("fr");
 
-    expect(handle.button.textContent).toBe("Enregistrer / Exporter");
+    expect(handle.button.textContent).toBe("Enregistrer");
     expect(root.querySelector(".save-export__status")?.textContent).toBe(
       "arena.def enregistré.",
     );
 
     handle.unsubscribeLocale();
     await i18n.changeLanguage("en");
+  });
+});
+
+describe("renderSaveExport, a save that drops content of the file", () => {
+  const original = new TextEncoder().encode(
+    "; my notes\n[Info]\nname = A\n[BeginAction 9000]\n1,0, 0,0, 5\n",
+  );
+  const rewritten = new TextEncoder().encode("[Info]\nname = B\n");
+
+  async function click(root: HTMLElement): Promise<void> {
+    root
+      .querySelector<HTMLElement>('[data-action="save-export"]')
+      ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+
+  it("asks first, naming what is dropped, and downloads nothing when declined", async () => {
+    const root = document.createElement("div");
+    const confirmLoss = vi.fn().mockReturnValue(false);
+    const triggerDownload = vi.fn();
+    const markStageDocumentSaved = vi.fn();
+
+    renderSaveExport(root, {
+      getStageDocument: () => document_({ defBytes: original }),
+      saveStage: vi
+        .fn()
+        .mockResolvedValue({ ok: true, bytes: rewritten } as SaveResult),
+      triggerDownload,
+      markStageDocumentSaved,
+      confirmLoss,
+    });
+    await click(root);
+
+    expect(confirmLoss).toHaveBeenCalledTimes(1);
+    expect(confirmLoss.mock.calls[0][0]).toContain("BeginAction 9000");
+    expect(confirmLoss.mock.calls[0][0]).toContain("comments: 1");
+    expect(triggerDownload).not.toHaveBeenCalled();
+    expect(markStageDocumentSaved).not.toHaveBeenCalled();
+  });
+
+  it("downloads the file when the user accepts", async () => {
+    const root = document.createElement("div");
+    const triggerDownload = vi.fn();
+
+    renderSaveExport(root, {
+      getStageDocument: () =>
+        document_({ defBytes: original, fileName: "keep.def" }),
+      saveStage: vi
+        .fn()
+        .mockResolvedValue({ ok: true, bytes: rewritten } as SaveResult),
+      triggerDownload,
+      markStageDocumentSaved: vi.fn(),
+      confirmLoss: () => true,
+    });
+    await click(root);
+
+    expect(triggerDownload).toHaveBeenCalledWith(rewritten, "keep.def");
+  });
+
+  it("does not ask when nothing is dropped", async () => {
+    const root = document.createElement("div");
+    const confirmLoss = vi.fn().mockReturnValue(false);
+    const triggerDownload = vi.fn();
+
+    renderSaveExport(root, {
+      getStageDocument: () =>
+        document_({ defBytes: new TextEncoder().encode("[Info]\nname = A\n") }),
+      saveStage: vi
+        .fn()
+        .mockResolvedValue({ ok: true, bytes: rewritten } as SaveResult),
+      triggerDownload,
+      markStageDocumentSaved: vi.fn(),
+      confirmLoss,
+    });
+    await click(root);
+
+    expect(confirmLoss).not.toHaveBeenCalled();
+    expect(triggerDownload).toHaveBeenCalled();
+  });
+});
+
+describe("renderSaveExport, a save that fails in the module", () => {
+  it("says in plain words that nothing was saved and keeps the library's own message (it names the field)", async () => {
+    const root = document.createElement("div");
+    const triggerDownload = vi.fn();
+    renderSaveExport(root, {
+      getStageDocument: () => document_(),
+      saveStage: vi.fn().mockResolvedValue({
+        ok: false,
+        error: 'field "author" would not read back as asked',
+      } as SaveResult),
+      triggerDownload,
+    });
+
+    root
+      .querySelector<HTMLElement>('[data-action="save-export"]')
+      ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await vi.waitFor(() => {
+      expect(root.querySelector(".save-export__status")?.textContent).toContain(
+        'field "author" would not read back as asked',
+      );
+    });
+
+    expect(root.querySelector(".save-export__status")?.textContent).toMatch(
+      /^The file was not saved\./,
+    );
+    expect(triggerDownload).not.toHaveBeenCalled();
+  });
+
+  it("also says so when the module throws instead of answering", async () => {
+    const root = document.createElement("div");
+    renderSaveExport(root, {
+      getStageDocument: () => document_(),
+      saveStage: vi.fn().mockRejectedValue(new Error("out of memory")),
+      triggerDownload: vi.fn(),
+    });
+
+    root
+      .querySelector<HTMLElement>('[data-action="save-export"]')
+      ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+
+    await vi.waitFor(() => {
+      expect(root.querySelector(".save-export__status")?.textContent).toContain(
+        "out of memory",
+      );
+    });
   });
 });

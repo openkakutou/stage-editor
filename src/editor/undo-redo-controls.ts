@@ -12,6 +12,8 @@ import { t } from "../i18n/i18n.ts";
 export interface UndoRedoControlsOptions {
   /** The history to control. Defaults to this app's shared instance; injectable for testing. */
   commandStack?: CommandStack;
+  /** Called after every refresh, undo and redo: the document may have changed (the stage drawing, the unsaved-changes mark). */
+  onChange?: () => void;
 }
 
 export interface UndoRedoControlsHandle {
@@ -58,6 +60,7 @@ export function renderUndoRedoControls(
   function refresh(): void {
     undoButton.toggleAttribute("disabled", !stack.canUndo);
     redoButton.toggleAttribute("disabled", !stack.canRedo);
+    options.onChange?.();
   }
 
   function undo(): void {

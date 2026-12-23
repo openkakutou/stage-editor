@@ -24,6 +24,8 @@ async function createBlankStageWithModel(
 ): Promise<void> {
   await page.goto("/");
   await page.locator('[data-action="new-stage-blank"]').click();
+  // The model editor lives in the workspace's "3D" section.
+  await page.getByRole("tab", { name: "3D" }).click();
 
   // Scoped to the model panel specifically -- the 3D Lighting panel right
   // below it renders its own, separate `wuik-file-drop-zone`, and only the

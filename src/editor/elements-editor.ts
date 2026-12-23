@@ -64,20 +64,19 @@ import {
   applyPositionOffset,
   applySpriteReassignment,
 } from "./bg-element-batch-edit.ts";
+import { controllersNamingElements } from "./bgctrl-references.ts";
 import { fieldCommand } from "./field-command.ts";
 
 export interface ElementsEditorHandle {
   /**
-   * Runs the exact same action the "Add element" button's own click handler
-   * runs — for a caller that needs to trigger it from outside a click, e.g.
-   * the keyboard shortcut dispatcher (backlog item 009).
+   * Adds an element and selects it, undoably. The layer list's "Add" button,
+   * the Add keyboard shortcut and this editor's own callers all run this one
+   * function (backlog item 009).
    */
   triggerAddElement: () => void;
   /**
-   * Runs the exact same batch delete the "Delete selected" button's own
-   * click handler runs. A no-op (nothing to delete, no `onChange`/rerender)
-   * when the selection is currently empty — matching the button itself only
-   * ever being reachable while the selection is non-empty. See
+   * Deletes the selected elements in one undoable step. A no-op (nothing to
+   * delete, no `onChange`/rerender) when the selection is empty. See
    * `.vibe/decisions/007-remappable-shortcuts-actions-and-batch-delete-design.md`.
    */
   triggerDeleteSelection: () => void;
@@ -85,28 +84,22 @@ export interface ElementsEditorHandle {
 
 export interface ElementsEditorOptions {
   /**
-   * Which rows are expanded, by index into `stage.elements`. The caller
-   * should pass the same Set instance across re-renders so the user's
-   * place is preserved. A fresh Set is used if omitted (everything starts
-   * collapsed).
-   */
-  expandedRows?: Set<number>;
-  /**
-   * Which elements are selected for batch editing (backlog item 007),
-   * tracked by object reference rather than index — deleting a row from
-   * `stage.elements` never needs to reindex this set, since nothing here
-   * depends on an index staying valid across the array's own mutations.
-   * The caller should pass the same Set instance across re-renders, same
-   * convention as `expandedRows`. See
+   * Which elements are selected, by object reference rather than index (a
+   * removal never needs to reindex it). The layer list owns the selecting
+   * (click, Ctrl, Shift, arrow keys); this editor shows the fields of the one
+   * selected element, or the batch fields when several are. The caller passes
+   * the same Set across re-renders. See
    * `.vibe/decisions/005-bg-element-batch-selection-model-and-scope.md`.
    */
   selectedElements?: Set<BGElement>;
+  /** Called after this editor changed the selection itself (add, delete, Clear selection), so the layer list can follow. */
+  onSelectionChange?: () => void;
   /**
    * A one-slot mutable box holding the status text shown after a batch
    * delete (backlog item 009, e.g. "Deleted 3 elements. Use Undo to
    * restore.") so it survives the `rerender()` a delete itself triggers —
    * same "caller passes the same instance across re-renders" convention
-   * `expandedRows`/`selectedElements` already use above. `text: null`
+   * `selectedElements` uses above. `text: null`
    * renders nothing. A fresh box is used if omitted (meaning the message
    * cannot survive a caller-triggered re-render — fine for a one-off call,
    * not for a caller that re-renders this editor from elsewhere, e.g.
@@ -157,6 +150,44 @@ function restoreSprite(el: BGElement, value: ElementSprite): void {
   el.noSprite = value.noSprite;
 }
 
+/** An element's type with the sprite reference that goes with it, switched and undone together. */
+interface ElementKind extends ElementSprite {
+  type: BGElementType;
+}
+
+function elementKind(el: BGElement): ElementKind {
+  return { type: el.type, ...spriteOf(el) };
+}
+
+function isUnset(sprite: SpriteRef): boolean {
+  return (
+    sprite.group === UNSET_SPRITE.group && sprite.image === UNSET_SPRITE.image
+  );
+}
+
+/**
+ * What switching the type does to the sprite reference. An "anim" element has
+ * no `spriteno`: the library reads it back as sprite 0,0 read without one, and
+ * refuses to save a "not assigned" (-1,-1) sprite it would read back so (the
+ * saved text must read back as the element says). So "not assigned" becomes
+ * what the library reads for an anim, and back to "not assigned" when the
+ * element becomes a normal or parallax one again.
+ */
+function kindAfterSwitch(from: ElementKind, type: BGElementType): ElementKind {
+  if (type === "anim" && isUnset(from.sprite)) {
+    return { type, sprite: { group: 0, image: 0 }, noSprite: true };
+  }
+  const readAsAnim =
+    from.type === "anim" &&
+    from.noSprite === true &&
+    from.sprite.group === 0 &&
+    from.sprite.image === 0;
+  if (type !== "anim" && readAsAnim) {
+    return { type, sprite: { ...UNSET_SPRITE }, noSprite: undefined };
+  }
+  return { ...from, type };
+}
+
 export function blankElement(): BGElement {
   return {
     name: "",
@@ -166,7 +197,10 @@ export function blankElement(): BGElement {
     layerNo: 0,
     startX: 0,
     startY: 0,
-    // As the library reads a layer that gives none of these keys.
+    // As the library reads a layer that gives none of these keys (the stage
+    // library v0.34 refuses to save an element whose text would read back
+    // otherwise: `noAction` is what it reads when there is no `actionno`).
+    noAction: true,
     deltaX: 1,
     deltaY: 1,
     tileX: 0,
@@ -179,21 +213,6 @@ export function blankElement(): BGElement {
     xScaleBottom: 1,
   };
 }
-
-// Tracked by object reference: the same `BGElement` object stays the same
-// reference across every re-render (in-place mutation, never a copy), so a
-// WeakSet keyed on it survives this module's own re-renders without any
-// separate stable-id bookkeeping. Module-level (not per-call) so it
-// persists across the full-list rebuilds a structural change triggers.
-const touchedElements = new WeakSet<BGElement>();
-
-// The last row individually clicked/selected (not via a Shift-extended
-// range), the anchor a later Shift+click/Shift+Space range-select measures
-// from — same file-manager convention as Explorer/Finder. Module-level for
-// the same reason as `touchedElements` above: it must survive this file's
-// own full-list re-renders. `null` once nothing has ever been individually
-// clicked, or after the anchor row itself was removed.
-let lastClickedElement: BGElement | null = null;
 
 type SpriteRefStatus =
   | { kind: "unset" }
@@ -230,10 +249,10 @@ export function renderElementsEditor(
   // doesn't survive into a closure over the wider-typed parameter.
   const loadedStage = stage;
 
-  const expandedRows = options.expandedRows ?? new Set<number>();
   const selectedElements = options.selectedElements ?? new Set<BGElement>();
   const deletionStatus = options.deletionStatus ?? { text: null };
   const onChange = options.onChange ?? (() => {});
+  const onSelectionChange = options.onSelectionChange ?? (() => {});
 
   const panel = document.createElement("wuik-panel");
   panel.className = "elements-editor";
@@ -245,17 +264,27 @@ export function renderElementsEditor(
 
   function rerender(): void {
     renderElementsEditor(root, stage, spriteGroups, {
-      expandedRows,
       selectedElements,
+      onSelectionChange,
       deletionStatus,
       onChange,
     });
   }
 
+  const selected = elements().filter((el) => selectedElements.has(el));
+
   const heading = document.createElement("h2");
-  heading.textContent = t("elements.heading", "BG Elements ({{count}})", {
-    count: String(elements().length),
-  });
+  if (selected.length === 1) {
+    heading.textContent = t("elements.fieldsHeading", "Element");
+  } else if (selected.length === 0) {
+    heading.textContent = t("elements.fieldsHeading", "Element");
+  } else {
+    heading.textContent = t(
+      "elements.batchHeading",
+      "{{count}} elements selected",
+      { count: String(selected.length) },
+    );
+  }
   panel.appendChild(heading);
 
   const deletionStatusEl = document.createElement("p");
@@ -266,25 +295,6 @@ export function renderElementsEditor(
   panel.appendChild(deletionStatusEl);
 
   const toolbarContainer = document.createElement("div");
-  panel.appendChild(toolbarContainer);
-
-  // Row DOM/checkbox references, keyed by element -- lets a selection
-  // change update just the affected rows (a plain click: 1 row; a
-  // Shift-extended range: however many it spans) instead of rebuilding the
-  // whole list, which matters at the "hundreds of BG elements" scale this
-  // feature exists for.
-  const rowRefs = new Map<
-    BGElement,
-    { row: HTMLElement; checkbox: HTMLInputElement }
-  >();
-
-  function refreshRowSelectionVisual(el: BGElement): void {
-    const refs = rowRefs.get(el);
-    if (!refs) return;
-    const selected = selectedElements.has(el);
-    refs.row.classList.toggle("elements-editor__row--selected", selected);
-    refs.checkbox.checked = selected;
-  }
 
   function refreshBatchToolbar(): void {
     renderBatchToolbar(toolbarContainer, {
@@ -292,11 +302,9 @@ export function renderElementsEditor(
       spriteGroups,
       selectedElements,
       onClearSelection: () => {
-        for (const el of selectedElements) {
-          selectedElements.delete(el);
-          refreshRowSelectionVisual(el);
-        }
-        refreshBatchToolbar();
+        selectedElements.clear();
+        onSelectionChange();
+        rerender();
       },
       onDeleteSelection: performDeleteSelection,
       onApplyOffset: (deltaX, deltaY) => {
@@ -372,25 +380,17 @@ export function renderElementsEditor(
   }
 
   /**
-   * Batch delete selected (backlog item 009): removes every currently
-   * selected element in one step, with a single undo/redo Command for the
-   * whole batch — deliberately no confirm step of its own, per
-   * `.vibe/decisions/007-remappable-shortcuts-actions-and-batch-delete-design.md`
-   * (this app's own Undo, now also reachable via Ctrl+Z, is the safety
-   * net). A no-op when the selection is empty, mirroring the button itself
-   * only ever being reachable while the selection is non-empty — this also
-   * makes it safe for the keyboard shortcut dispatcher to call
-   * unconditionally.
+   * Deletes every selected element in one step, with a single undo/redo
+   * Command for the whole batch — deliberately no confirm step of its own,
+   * per `.vibe/decisions/007-remappable-shortcuts-actions-and-batch-delete-design.md`
+   * (Undo is the safety net). A no-op when the selection is empty, so the
+   * keyboard shortcut dispatcher can call it unconditionally.
    *
-   * Mirrors the per-row `remove` closure's own `apply(present)` shape
-   * below, generalized over every selected element at once: each removed
-   * element's original index, expanded-row state, and "was the last
-   * individually clicked row" state is snapshotted up front so undo can
-   * restore all three, not just the element itself. `meta` is sorted
-   * ascending by original index so restoring (splicing each element back in
-   * at its own `index`, in that order) always lands correctly — a lower
-   * index is always re-inserted before a higher one is revisited, so it
-   * never shifts a later insertion point out from under itself.
+   * Each removed element's original index is snapshotted up front so undo
+   * restores it where it was; `meta` is sorted ascending by index so
+   * restoring (splicing each element back at its own index, in that order)
+   * always lands correctly. The BG controllers that still name a removed
+   * element's `id` are counted and told to the user, not edited (decision 014).
    */
   function performDeleteSelection(): void {
     const indices = selectedElementIndices(elements(), selectedElements);
@@ -398,12 +398,7 @@ export function renderElementsEditor(
 
     const meta = Array.from(indices)
       .sort((a, b) => a - b)
-      .map((index) => ({
-        index,
-        element: elements()[index],
-        wasExpanded: expandedRows.has(index),
-        wasLastClicked: lastClickedElement === elements()[index],
-      }))
+      .map((index) => ({ index, element: elements()[index] }))
       .filter(
         (
           m,
@@ -419,27 +414,20 @@ export function renderElementsEditor(
             elements().splice(m.index, 0, m.element);
           }
           selectedElements.add(m.element);
-          if (m.wasExpanded) expandedRows.add(m.index);
-          if (m.wasLastClicked) lastClickedElement = m.element;
         }
         deletionStatus.text = null;
       } else {
         for (const m of meta) {
           const currentIndex = elements().indexOf(m.element);
           if (currentIndex !== -1) elements().splice(currentIndex, 1);
-          expandedRows.delete(m.index);
           selectedElements.delete(m.element);
-          if (lastClickedElement === m.element) lastClickedElement = null;
         }
-        deletionStatus.text = t(
-          "elements.deletedStatus",
-          "Deleted {{count}} element{{suffix}}. Use Undo to restore.",
-          {
-            count: String(meta.length),
-            suffix: meta.length === 1 ? "" : "s",
-          },
+        deletionStatus.text = deletedMessage(
+          meta.map((m) => m.element),
+          loadedStage,
         );
       }
+      onSelectionChange();
       rerender();
     };
 
@@ -447,144 +435,81 @@ export function renderElementsEditor(
     onChange({ do: () => apply(false), undo: () => apply(true) });
   }
 
-  /**
-   * Shift+click/Shift+Space: selects the contiguous range from the last
-   * individually-selected row to `el`, forcing every row in the range
-   * (including the one actually clicked) to `checked = true` regardless of
-   * its prior state. The caller must not call `preventDefault` on a mouse
-   * Shift+click that reaches this function (see that call site's own
-   * comment) — the same checkbox activation quirk documented on
-   * `handleSelectSingle` applies to the directly-clicked box here too, not
-   * only to keyboard Space; the browser's own tentative pre-click toggle
-   * would otherwise get reverted right after this function's own
-   * `checkbox.checked = true` runs.
-   */
-  function handleSelectRange(el: BGElement): void {
-    const currentEls = elements();
-    const anchorIndex =
-      lastClickedElement !== null ? currentEls.indexOf(lastClickedElement) : -1;
-    const targetIndex = currentEls.indexOf(el);
+  panel.appendChild(toolbarContainer);
 
-    if (anchorIndex === -1 || targetIndex === -1) {
-      handleSelectSingle(el, !selectedElements.has(el));
-      return;
-    }
-    const [start, end] =
-      anchorIndex < targetIndex
-        ? [anchorIndex, targetIndex]
-        : [targetIndex, anchorIndex];
-    for (let i = start; i <= end; i++) {
-      selectedElements.add(currentEls[i]);
-      refreshRowSelectionVisual(currentEls[i]);
-    }
-    refreshBatchToolbar();
-  }
-
-  /**
-   * A plain (non-Shift) click or Space: syncs the selection to the
-   * checkbox's own new `isChecked` value instead of computing a toggle
-   * independently. Deliberately never calls `preventDefault` on the
-   * triggering event — doing so on a Space-*activated* checkbox reverts
-   * its `.checked` back to the pre-activation value once the event
-   * finishes (the checkbox's own "canceled activation steps"), regardless
-   * of what this function sets it to in the meantime. Letting the native
-   * toggle stand and reading it back here sidesteps that entirely; a mouse
-   * click's native toggle already agrees with `isChecked` too, so this is
-   * correct for both input methods.
-   */
-  function handleSelectSingle(el: BGElement, isChecked: boolean): void {
-    if (isChecked) {
-      selectedElements.add(el);
-    } else {
-      selectedElements.delete(el);
-    }
-    lastClickedElement = el;
-    refreshRowSelectionVisual(el);
-    refreshBatchToolbar();
-  }
-
-  const list = document.createElement("div");
-  list.className = "elements-editor__list";
-  elements().forEach((el, index) => {
-    const remove = () => {
-      deletionStatus.text = null;
-      const wasExpanded = expandedRows.has(index);
-      const wasSelected = selectedElements.has(el);
-      const wasLastClicked = lastClickedElement === el;
-      const apply = (present: boolean) => {
-        if (present) {
-          if (!elements().includes(el)) elements().splice(index, 0, el);
-          if (wasExpanded) expandedRows.add(index);
-          if (wasSelected) selectedElements.add(el);
-          if (wasLastClicked) lastClickedElement = el;
-        } else {
-          const currentIndex = elements().indexOf(el);
-          if (currentIndex !== -1) elements().splice(currentIndex, 1);
-          expandedRows.delete(index);
-          selectedElements.delete(el);
-          if (lastClickedElement === el) lastClickedElement = null;
-        }
-        rerender();
-      };
-      apply(false);
-      onChange({ do: () => apply(false), undo: () => apply(true) });
-    };
-    const { row, checkbox } = buildRow(
-      el,
-      index,
-      expandedRows,
-      spriteGroups,
-      rerender,
-      onChange,
-      remove,
-      selectedElements.has(el),
-      handleSelectSingle,
-      handleSelectRange,
+  if (selected.length === 0) {
+    const hint = document.createElement("p");
+    hint.className = "elements-editor__hint";
+    hint.textContent = t(
+      "elements.selectHint",
+      "Select an element in the list, or click it on the stage, to edit its fields. Select several to edit them together.",
     );
-    rowRefs.set(el, { row, checkbox });
-    list.appendChild(row);
-  });
-  panel.appendChild(list);
-
-  refreshBatchToolbar();
+    panel.appendChild(hint);
+  } else if (selected.length === 1) {
+    const el = selected[0] as BGElement;
+    const summary = document.createElement("p");
+    summary.className = "elements-editor__summary";
+    updateSummaryText(summary, el, spriteGroups);
+    const body = document.createElement("div");
+    body.className = "elements-editor__body";
+    buildBody(body, el, spriteGroups, summary, rerender, onChange);
+    panel.append(summary, body);
+  } else {
+    refreshBatchToolbar();
+  }
 
   /**
-   * Runs "Add element" — pulled out as its own named function (rather than
-   * an inline click listener) so it can also be exposed on this render's
-   * returned handle for the keyboard shortcut dispatcher (backlog item 009)
-   * to call, the exact same code path a real click runs.
+   * Adds an element at the end and selects it only; undo removes it and
+   * brings back the selection there was. Also what the Add shortcut and the
+   * list's Add button run.
    */
   function triggerAddElement(): void {
     deletionStatus.text = null;
     const el = blankElement();
     const insertIndex = elements().length;
+    const previousSelection = [...selectedElements];
     const apply = (present: boolean) => {
       if (present) {
         if (!elements().includes(el)) elements().splice(insertIndex, 0, el);
-        expandedRows.add(insertIndex);
+        selectedElements.clear();
+        selectedElements.add(el);
       } else {
         const currentIndex = elements().indexOf(el);
         if (currentIndex !== -1) elements().splice(currentIndex, 1);
-        expandedRows.delete(insertIndex);
-        selectedElements.delete(el);
-        if (lastClickedElement === el) lastClickedElement = null;
+        selectedElements.clear();
+        for (const previous of previousSelection)
+          selectedElements.add(previous);
       }
+      onSelectionChange();
       rerender();
     };
     apply(true);
     onChange({ do: () => apply(true), undo: () => apply(false) });
   }
 
-  const addButton = document.createElement("wuik-button");
-  addButton.setAttribute("variant", "secondary");
-  addButton.dataset.action = "add-element";
-  addButton.textContent = t("elements.addElementButton", "Add element");
-  addButton.addEventListener("click", triggerAddElement);
-  panel.appendChild(addButton);
-
   root.appendChild(panel);
 
   return { triggerAddElement, triggerDeleteSelection: performDeleteSelection };
+}
+
+/** The status after a delete: how many, how to undo, and which BG controllers still name a removed id. */
+function deletedMessage(removed: BGElement[], stage: StageData): string {
+  const base = t(
+    "elements.deletedStatus",
+    "Deleted {{count}} element{{suffix}}. Use Undo to restore.",
+    {
+      count: String(removed.length),
+      suffix: removed.length === 1 ? "" : "s",
+    },
+  );
+  const naming = controllersNamingElements(stage.bgCtrlDefs, removed);
+  if (naming.count === 0) return base;
+  const note = t(
+    "elements.deletedControllersNote",
+    "{{count}} BG controller entries still name the removed id {{ids}}; they now name no element.",
+    { count: String(naming.count), ids: naming.ids.join(", ") },
+  );
+  return `${base} ${note}`;
 }
 
 /** Resolves the selection's current array indices, freshly, against `elements` -- never stale, since selection is tracked by object reference. */
@@ -598,102 +523,6 @@ function selectedElementIndices(
     if (index !== -1) indices.add(index);
   }
   return indices;
-}
-
-function buildRow(
-  el: BGElement,
-  index: number,
-  expandedRows: Set<number>,
-  spriteGroups: SpriteGroup[] | null,
-  rerender: () => void,
-  onChange: (command: Command) => void,
-  remove: () => void,
-  selected: boolean,
-  onSelectSingle: (el: BGElement, isChecked: boolean) => void,
-  onSelectRange: (el: BGElement) => void,
-): { row: HTMLElement; checkbox: HTMLInputElement } {
-  const row = document.createElement("div");
-  row.className = "elements-editor__row";
-  row.classList.toggle("elements-editor__row--selected", selected);
-
-  const header = document.createElement("div");
-  header.className = "elements-editor__header";
-
-  const checkbox = document.createElement("input");
-  checkbox.type = "checkbox";
-  checkbox.className = "elements-editor__select";
-  checkbox.dataset.action = "select-element";
-  checkbox.checked = selected;
-  checkbox.setAttribute(
-    "aria-label",
-    t("elements.selectAriaLabel", "Select {{name}} for batch editing", {
-      name: displayName(el),
-    }),
-  );
-  // Neither branch calls `preventDefault` -- doing so on *either* a plain
-  // or a Shift-modified checkbox click/Space triggers the browser's own
-  // "canceled activation steps", which revert `.checked` back to its
-  // pre-activation value right after this listener returns, regardless of
-  // what JS sets it to in the meantime (a real, confirmed-in-browser
-  // checkbox quirk, not jsdom-testable -- see docs/testing.md). Letting
-  // the native toggle stand and either reading it back (onSelectSingle) or
-  // deterministically overwriting it for the whole range (onSelectRange,
-  // which sets every affected row including this one to `checked = true`
-  // itself) sidesteps that entirely for both input methods.
-  checkbox.addEventListener("click", (event) => {
-    if ((event as MouseEvent).shiftKey) {
-      onSelectRange(el);
-      return;
-    }
-    onSelectSingle(el, checkbox.checked);
-  });
-  checkbox.addEventListener("keydown", (event) => {
-    // Space normally synthesizes a native click, which the listener above
-    // already handles -- this only needs to catch Shift+Space, since a
-    // plain Space's synthetic click may not reliably carry the Shift
-    // modifier across browsers the way a real mouse Shift+click does.
-    // preventDefault here suppresses that synthetic click outright, so the
-    // two listeners never both fire for the same keypress.
-    if (event.key === " " && event.shiftKey) {
-      event.preventDefault();
-      onSelectRange(el);
-    }
-  });
-  header.appendChild(checkbox);
-
-  const toggle = document.createElement("button");
-  toggle.type = "button";
-  toggle.className = "elements-editor__toggle";
-  const expanded = expandedRows.has(index);
-  toggle.setAttribute("aria-expanded", String(expanded));
-
-  const summary = document.createElement("span");
-  summary.className = "elements-editor__summary";
-  updateSummaryText(summary, el, spriteGroups);
-  toggle.appendChild(summary);
-
-  const body = document.createElement("div");
-  body.className = "elements-editor__body";
-  body.hidden = !expanded;
-  buildBody(body, el, spriteGroups, summary, rerender, onChange);
-
-  toggle.addEventListener("click", () => {
-    const nowExpanded = body.hidden;
-    body.hidden = !nowExpanded;
-    toggle.setAttribute("aria-expanded", String(nowExpanded));
-    if (nowExpanded) expandedRows.add(index);
-    else expandedRows.delete(index);
-  });
-
-  header.appendChild(toggle);
-  row.append(header, body);
-
-  const removeArea = document.createElement("div");
-  removeArea.className = "elements-editor__remove-area";
-  buildRemoveControl(removeArea, el, remove);
-  row.appendChild(removeArea);
-
-  return { row, checkbox };
 }
 
 function updateSummaryText(
@@ -728,54 +557,6 @@ function updateSummaryText(
   summary.textContent = parts.join(" · ");
 }
 
-function buildRemoveControl(
-  container: HTMLElement,
-  el: BGElement,
-  remove: () => void,
-): void {
-  function renderIdle(): void {
-    container.replaceChildren();
-    const removeButton = document.createElement("wuik-button");
-    removeButton.setAttribute("variant", "secondary");
-    removeButton.dataset.action = "remove-element";
-    removeButton.textContent = t("elements.removeButton", "Remove");
-    removeButton.addEventListener("click", () => {
-      if (touchedElements.has(el)) {
-        renderConfirm();
-      } else {
-        remove();
-      }
-    });
-    container.appendChild(removeButton);
-  }
-
-  function renderConfirm(): void {
-    container.replaceChildren();
-    const prompt = document.createElement("span");
-    prompt.className = "elements-editor__remove-confirm-prompt";
-    prompt.textContent = t(
-      "elements.removeConfirmPrompt",
-      "Remove this element?",
-    );
-    const confirmButton = document.createElement("wuik-button");
-    confirmButton.setAttribute("variant", "danger");
-    confirmButton.dataset.action = "confirm-remove-element";
-    confirmButton.textContent = t(
-      "elements.confirmRemoveButton",
-      "Confirm remove",
-    );
-    confirmButton.addEventListener("click", remove);
-    const cancelButton = document.createElement("wuik-button");
-    cancelButton.setAttribute("variant", "secondary");
-    cancelButton.dataset.action = "cancel-remove-element";
-    cancelButton.textContent = t("elements.cancelButton", "Cancel");
-    cancelButton.addEventListener("click", renderIdle);
-    container.append(prompt, confirmButton, cancelButton);
-  }
-
-  renderIdle();
-}
-
 function buildBody(
   body: HTMLElement,
   el: BGElement,
@@ -784,10 +565,6 @@ function buildBody(
   rerender: () => void,
   onChange: (command: Command) => void,
 ): void {
-  function touch(): void {
-    touchedElements.add(el);
-  }
-
   // Scoped to this exact element (never just the bare field name) so a
   // quick edit to the same field on a *different* element never coalesces
   // into this one's history entry -- see `elementCoalesceScope`'s own doc
@@ -804,7 +581,6 @@ function buildBody(
       el.name,
       (value) => {
         el.name = value;
-        touch();
         updateSummaryText(summary, el, spriteGroups);
       },
       onChange,
@@ -826,12 +602,13 @@ function buildBody(
   }
   typeSelect.value = el.type;
   typeSelect.addEventListener("change", () => {
-    const oldValue = el.type;
-    const newValue = typeSelect.value as BGElementType;
-    if (newValue === oldValue) return;
-    const apply = (value: BGElementType) => {
-      el.type = value;
-      touch();
+    const newType = typeSelect.value as BGElementType;
+    if (newType === el.type) return;
+    const oldValue = elementKind(el);
+    const newValue = kindAfterSwitch(oldValue, newType);
+    const apply = (kind: ElementKind) => {
+      el.type = kind.type;
+      restoreSprite(el, kind);
       rerender();
     };
     apply(newValue);
@@ -840,9 +617,7 @@ function buildBody(
   body.appendChild(wrapField(t("elements.typeLabel", "Type"), typeSelect));
 
   if (el.type === "normal" || el.type === "parallax") {
-    body.appendChild(
-      buildSpritePicker(el, spriteGroups, summary, onChange, () => touch()),
-    );
+    body.appendChild(buildSpritePicker(el, spriteGroups, summary, onChange));
   }
   if (el.type === "anim") {
     body.appendChild(
@@ -852,7 +627,6 @@ function buildBody(
         el.actionNumber,
         (v) => {
           el.actionNumber = v;
-          touch();
         },
         onChange,
         coalesceKey("actionNumber"),
@@ -879,7 +653,6 @@ function buildBody(
     if (newValue === oldValue) return;
     const apply = (value: number) => {
       el.layerNo = value;
-      touch();
       updateSummaryText(summary, el, spriteGroups);
       layerSelect.value = String(value);
     };
@@ -895,7 +668,6 @@ function buildBody(
       el.startX,
       (v) => {
         el.startX = v;
-        touch();
         updateSummaryText(summary, el, spriteGroups);
       },
       onChange,
@@ -909,7 +681,6 @@ function buildBody(
       el.startY,
       (v) => {
         el.startY = v;
-        touch();
         updateSummaryText(summary, el, spriteGroups);
       },
       onChange,
@@ -925,7 +696,6 @@ function buildBody(
         el.deltaX,
         (v) => {
           el.deltaX = v;
-          touch();
         },
         onChange,
         coalesceKey("deltaX"),
@@ -938,7 +708,6 @@ function buildBody(
         el.deltaY,
         (v) => {
           el.deltaY = v;
-          touch();
         },
         onChange,
         coalesceKey("deltaY"),
@@ -953,7 +722,6 @@ function buildBody(
       el.tileX,
       (v) => {
         el.tileX = v;
-        touch();
       },
       onChange,
       coalesceKey("tileX"),
@@ -966,7 +734,6 @@ function buildBody(
       el.tileY,
       (v) => {
         el.tileY = v;
-        touch();
       },
       onChange,
       coalesceKey("tileY"),
@@ -979,7 +746,6 @@ function buildBody(
       el.tileSpacingX,
       (v) => {
         el.tileSpacingX = v;
-        touch();
       },
       onChange,
       coalesceKey("tileSpacingX"),
@@ -992,7 +758,6 @@ function buildBody(
       el.tileSpacingY,
       (v) => {
         el.tileSpacingY = v;
-        touch();
       },
       onChange,
       coalesceKey("tileSpacingY"),
@@ -1120,7 +885,6 @@ function buildSpritePicker(
   spriteGroups: SpriteGroup[] | null,
   summary: HTMLElement,
   onChange: (command: Command) => void,
-  onTouch: () => void,
 ): HTMLElement {
   const select = document.createElement("select");
   select.className = "elements-editor__input";
@@ -1206,7 +970,6 @@ function buildSpritePicker(
     const newValue: ElementSprite = { sprite: chosen, noSprite: false };
     const apply = (value: ElementSprite) => {
       restoreSprite(el, value);
-      onTouch();
       select.value = spriteRefToOptionValue(value.sprite);
       select.classList.remove("is-invalid");
       select.removeAttribute("aria-invalid");

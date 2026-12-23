@@ -13,23 +13,26 @@
     "readingFile": "Reading {{fileName}}…",
     "needsSelection": "Found {{count}} possible stage files — pick which one to load.",
     "success": "Loaded {{fileName}}. Sprite sheet: {{sffFileName}}.",
-    "errorNoFilesDrop": "Couldn't read anything from the dropped folder — your browser may not support folder drag-and-drop here. Try the folder picker button instead.",
-    "errorNoFilesPicker": "This folder is empty — pick a folder that contains the stage's .def file.",
     "errorNoCandidate": "No .def file found in this folder — expected one like stage.def.",
     "errorReadFile": "Could not read {{fileName}}: {{message}}",
     "errorParseFile": "Could not parse {{fileName}}: {{message}}",
     "errorSpriteNotReferenced": "{{fileName}} doesn't reference a sprite sheet.",
     "errorSpriteNotFound": "{{fileName}} references \"{{referencedName}}\", but that file wasn't found anywhere in the folder.",
     "errorSpriteAmbiguous": "{{fileName}} references \"{{referencedName}}\", but {{count}} files in the folder share that name — could not tell which one to use.",
-    "errorSpriteReadFile": "Could not read {{sffFileName}}: {{message}}"
+    "errorSpriteReadFile": "Could not read {{sffFileName}}: {{message}}",
+    "errorNoFiles": "This folder is empty — pick a folder that contains the stage's .def file.",
+    "errorShort": "This folder could not be loaded."
   },
   "wizard": {
     "heading": "Start a New Stage",
     "blankButton": "Blank Stage",
-    "discardConfirm": "You have unsaved changes to the current stage. Starting a new stage will discard them. Continue?",
+    "discardConfirm": "You have unsaved changes to the current stage. Starting a new stage will discard them.",
     "templates": {
       "simple-room": "Simple Room"
-    }
+    },
+    "discardHeading": "Discard changes?",
+    "discardConfirmLabel": "Discard and start",
+    "discardKeep": "Keep editing"
   },
   "characteristics": {
     "identityHeading": "Identity",
@@ -68,7 +71,6 @@
     "numberRequired": "{{label}} must be a number."
   },
   "elements": {
-    "heading": "BG Elements ({{count}})",
     "unnamed": "(unnamed)",
     "nameLabel": "Name",
     "typeLabel": "Type",
@@ -114,7 +116,11 @@
       "chooseSpriteOption": "Choose a sprite to apply…",
       "clearSpriteOption": "— none (clear sprite) —",
       "applySpriteButton": "Apply sprite"
-    }
+    },
+    "fieldsHeading": "Element",
+    "batchHeading": "{{count}} elements selected",
+    "selectHint": "Select an element in the list, or click it on the stage, to edit its fields. Select several to edit them together.",
+    "deletedControllersNote": "{{count}} BG controller entries still name the removed id {{ids}}; they now name no element."
   },
   "model": {
     "modelPlacementHeading": "3D Model Placement",
@@ -154,14 +160,63 @@
   "actions": {
     "undo": "Undo",
     "redo": "Redo",
-    "saveExport": "Save / Export",
+    "saveExport": "Save",
     "addElement": "Add BG Element"
   },
   "saveExport": {
     "saving": "Saving…",
-    "saved": "Saved {{fileName}}."
+    "saved": "Saved {{fileName}}.",
+    "lostSections": "sections: {{names}}",
+    "lostKeys": "keys: {{count}}",
+    "lostComments": "comments: {{count}}",
+    "lossConfirm": "Saving rewrites this file, and these parts of the original are not kept: {{details}}.",
+    "failed": "The file was not saved. The stage library says: {{message}}",
+    "lossHeading": "This file will lose content",
+    "lossConfirmLabel": "Save anyway",
+    "lossCancelLabel": "Cancel"
   },
   "shortcuts": {
     "heading": "Keyboard Shortcuts"
+  },
+  "stagePreview": {
+    "empty": "No BG element yet. Add one to see the stage here.",
+    "model": "This stage is a 3D model: see it in the 3D section. It has no 2D layer to draw here.",
+    "label": "The stage as a match shows it. Click an element to select it.",
+    "nothing": "Nothing to draw yet: give an element a sprite, or show a hidden layer.",
+    "openModel": "Open the 3D section"
+  },
+  "shell": {
+    "openStage": "Open another stage…",
+    "themeLight": "Light theme",
+    "themeDark": "Dark theme",
+    "unsaved": "Unsaved changes",
+    "allSaved": "All changes saved",
+    "discardConfirm": "You have unsaved changes to this stage. Opening another stage will discard them.",
+    "backToStage": "Back to the stage",
+    "discardHeading": "Discard changes?",
+    "discardConfirmLabel": "Discard and open",
+    "discardKeep": "Keep editing"
+  },
+  "launch": {
+    "heading": "Edit a stage",
+    "lead": "Open a stage folder to change its camera, its layers and its shadow, and save it without breaking it. Or start a new stage.",
+    "or": "Or start from scratch"
+  },
+  "workspace": {
+    "layers": "Layers",
+    "stage": "Stage",
+    "model": "3D",
+    "keys": "Keys"
+  },
+  "layers": {
+    "unnamed": "(unnamed)",
+    "rowSummary": "{{name}} · {{type}}",
+    "hiddenMark": "hidden",
+    "show": "Show",
+    "hide": "Hide",
+    "showAlone": "Show alone",
+    "empty": "No layer yet: use Add to create the first BG element.",
+    "add": "Add",
+    "remove": "Remove"
   }
 }
