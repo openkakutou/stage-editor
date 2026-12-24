@@ -37,6 +37,7 @@ import {
   describeController,
   describeGroup,
 } from "./bgctrl-summary.ts";
+import { labelledCheckbox, labelledSelect } from "./compact-fields.ts";
 
 /** More groups than this start folded. */
 const FOLD_ABOVE = 8;
@@ -504,43 +505,18 @@ export function renderBgCtrlEditor(
 
   // --- the fields of what is selected --------------------------------------
 
-  function field(
-    id: string,
-    label: string,
-    control: HTMLElement,
-    help?: string,
-  ): { wrapper: HTMLElement; error: HTMLElement } {
-    const wrapper = document.createElement("div");
-    wrapper.className = "bgctrl-editor__field";
-    const labelEl = document.createElement("label");
-    labelEl.className = "bgctrl-editor__label";
-    labelEl.htmlFor = id;
-    labelEl.textContent = label;
-    const error = document.createElement("span");
-    error.className = "bgctrl-editor__field-error";
-    error.setAttribute("role", "alert");
-    error.hidden = true;
-    wrapper.append(labelEl, control);
-    if (help !== undefined) {
-      const helpEl = document.createElement("span");
-      helpEl.className = "bgctrl-editor__help";
-      helpEl.textContent = help;
-      wrapper.append(helpEl);
-    }
-    wrapper.append(error);
-    return { wrapper, error };
-  }
-
   function showError(
     input: HTMLElement,
-    error: HTMLElement,
+    error: HTMLElement | null,
     message: string | null,
   ): void {
-    error.hidden = message === null;
-    error.textContent = message ?? "";
-    input.classList.toggle("is-invalid", message !== null);
-    if (message === null) input.removeAttribute("aria-invalid");
-    else input.setAttribute("aria-invalid", "true");
+    if (error) {
+      error.hidden = message === null;
+      error.textContent = message ?? "";
+    }
+    // The kit's field draws the message and marks itself invalid.
+    if (message === null) input.removeAttribute("error");
+    else input.setAttribute("error", message);
   }
 
   /**
@@ -556,25 +532,28 @@ export function renderBgCtrlEditor(
     help?: string,
     placeholder?: string,
   ): HTMLElement {
-    const input = document.createElement("input");
-    input.type = "text";
+    // The kit's text field: its label, its help as the hint and a message as its error.
+    const input = document.createElement("wuik-text-input") as HTMLElement & {
+      value: string;
+    };
     input.id = id;
-    input.className = "bgctrl-editor__input";
     input.dataset.field = id;
-    input.value = initial;
-    if (placeholder !== undefined) input.placeholder = placeholder;
-    const { wrapper, error } = field(id, label, input, help);
+    input.setAttribute("label", label);
+    input.setAttribute("value", initial);
+    if (help !== undefined) input.setAttribute("hint", help);
+    if (placeholder !== undefined)
+      input.setAttribute("placeholder", placeholder);
     let current = initial;
-    input.addEventListener("blur", () => {
+    input.addEventListener("wuik-change", () => {
       if (input.value === current) {
-        showError(input, error, null);
+        showError(input, null, null);
         return;
       }
       const problem = apply(input.value);
-      showError(input, error, problem);
+      showError(input, null, problem);
       if (problem === null) current = input.value;
     });
-    return wrapper;
+    return input;
   }
 
   function buildForm(): void {
@@ -766,31 +745,27 @@ export function renderBgCtrlEditor(
   }
 
   function typeSelect(controller: BGCtrl, scope: string): HTMLElement {
-    const select = document.createElement("select");
-    select.id = "bgctrl-type";
-    select.className = "bgctrl-editor__input";
-    select.dataset.field = "bgctrl-type";
     const types: string[] = [...CONTROLLER_TYPES];
     if (!types.includes(controller.type)) types.push(controller.type);
-    for (const value of types) {
-      const option = document.createElement("option");
-      option.value = value;
-      option.textContent = value;
-      select.appendChild(option);
-    }
-    select.value = controller.type;
-    select.addEventListener("change", () => {
-      commit(
-        () => {
-          controller.type = select.value;
-        },
-        selection,
-        `${scope}.type`,
-      );
-      refreshRows();
-      buildForm();
+    const select = labelledSelect({
+      field: "bgctrl-type",
+      label: t("bgctrl.typeLabel", "Type"),
+      value: controller.type,
+      choices: types.map((value) => [value, value] as const),
+      onCommit: (value) => {
+        commit(
+          () => {
+            controller.type = value;
+          },
+          selection,
+          `${scope}.type`,
+        );
+        refreshRows();
+        buildForm();
+      },
     });
-    return field("bgctrl-type", t("bgctrl.typeLabel", "Type"), select).wrapper;
+    select.id = "bgctrl-type";
+    return select;
   }
 
   function paramField(
@@ -833,30 +808,28 @@ export function renderBgCtrlEditor(
   }
 
   function positionLink(controller: BGCtrl, scope: string): HTMLElement {
-    const input = document.createElement("input");
-    input.type = "checkbox";
-    input.id = "bgctrl-positionlink";
-    input.className = "bgctrl-editor__checkbox";
-    input.dataset.field = "bgctrl-positionlink";
     const raw = getParam(controller, "positionlink");
-    input.checked = raw !== null && Number.parseInt(raw, 10) !== 0;
-    input.addEventListener("change", () => {
-      commit(
-        () => setParam(controller, "positionlink", input.checked ? "1" : ""),
-        selection,
-        `${scope}.positionlink`,
-      );
+    const box = labelledCheckbox({
+      field: "bgctrl-positionlink",
+      label: t("bgctrl.positionLinkLabel", "Position link"),
+      checked: raw !== null && Number.parseInt(raw, 10) !== 0,
+      onCommit: (checked) =>
+        commit(
+          () => setParam(controller, "positionlink", checked ? "1" : ""),
+          selection,
+          `${scope}.positionlink`,
+        ),
     });
-    const { wrapper } = field(
-      "bgctrl-positionlink",
-      t("bgctrl.positionLinkLabel", "Position link"),
-      input,
-      t(
-        "bgctrl.positionLinkHelp",
-        "Also moves the stage's own position (posset, posadd, sinx, siny).",
-      ),
+    box.id = "bgctrl-positionlink";
+    const wrapper = document.createElement("div");
+    wrapper.className = "bgctrl-editor__field bgctrl-editor__field--check";
+    const help = document.createElement("span");
+    help.className = "bgctrl-editor__help";
+    help.textContent = t(
+      "bgctrl.positionLinkHelp",
+      "Also moves the stage's own position (posset, posadd, sinx, siny).",
     );
-    wrapper.classList.add("bgctrl-editor__field--check");
+    wrapper.append(box, help);
     return wrapper;
   }
 
@@ -893,29 +866,31 @@ export function renderBgCtrlEditor(
     }
     for (const id of ids) if (!byId.has(id)) byId.set(id, []);
     const checked = new Set(ids);
-    const boxes: { id: number; input: HTMLInputElement }[] = [];
+    const boxes: { id: number; input: HTMLElement & { checked: boolean } }[] =
+      [];
     for (const [id, names] of [...byId.entries()].sort((a, b) => a[0] - b[0])) {
-      const row = document.createElement("label");
-      row.className = "bgctrl-editor__target";
-      const input = document.createElement("input");
-      input.type = "checkbox";
-      input.dataset.ctrlId = String(id);
-      input.checked = checked.has(id);
-      const text = document.createElement("span");
       const who =
         names.length === 0
           ? t("bgctrl.noElement", "no element")
           : compactNames(names, 2);
-      text.textContent = t("bgctrl.targetRow", "{{names}} (id {{id}})", {
-        names: who,
-        id: String(id),
-      });
-      row.append(input, text);
-      // The row is short; the whole list of names is its title.
-      row.title = names.join(", ");
-      box.appendChild(row);
+      const input = document.createElement("wuik-checkbox") as HTMLElement & {
+        checked: boolean;
+      };
+      input.className = "bgctrl-editor__target";
+      input.dataset.ctrlId = String(id);
+      input.setAttribute(
+        "label",
+        t("bgctrl.targetRow", "{{names}} (id {{id}})", {
+          names: who,
+          id: String(id),
+        }),
+      );
+      // The row is short; the whole list of names is its tooltip.
+      input.title = names.join(", ");
+      if (checked.has(id)) input.setAttribute("checked", "");
+      box.appendChild(input);
       boxes.push({ id, input });
-      input.addEventListener("change", () => {
+      input.addEventListener("wuik-change", () => {
         const next = boxes
           .filter((entry) => entry.input.checked)
           .map((entry) => entry.id)

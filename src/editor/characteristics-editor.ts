@@ -1,3 +1,7 @@
+import type { Command } from "@openkakutou/web-ui-kit";
+import { t } from "../i18n/i18n.ts";
+import type { FighterImage, RGB, StageData } from "../wasm/types.ts";
+import { fieldCommand } from "./field-command.ts";
 // Characteristics editor (backlog item 003): a form for a loaded stage's
 // top-level metadata — name, author, camera bounds, stage boundaries. The
 // first of this item's two editing screens (the other being the BG element
@@ -37,10 +41,7 @@
 // `coalesceKey` so rapid edits to one field (typing a name, repeated
 // blur-edits of one number) merge into a single history entry without
 // ever merging across two different fields.
-import type { Command } from "@openkakutou/web-ui-kit";
-import { t } from "../i18n/i18n.ts";
-import type { FighterImage, RGB, StageData } from "../wasm/types.ts";
-import { fieldCommand } from "./field-command.ts";
+import { foldedSection } from "./folded-section.ts";
 
 /** The camera bounds the stage can show a line for while their field is edited. */
 export type CameraBoundSide = "left" | "right" | "high" | "low";
@@ -109,7 +110,7 @@ export function renderCharacteristicsEditor(
   const container = document.createElement("div");
   container.className = "characteristics-editor";
 
-  const identity = document.createElement("wuik-panel");
+  const identity = document.createElement("div");
   identity.className =
     "characteristics-editor__panel characteristics-editor__identity";
   const identityTitle = document.createElement("h2");
@@ -119,7 +120,7 @@ export function renderCharacteristicsEditor(
     identity.appendChild(buildTextField(field, label, stage, onChange));
   }
 
-  const camera = document.createElement("wuik-panel");
+  const camera = document.createElement("div");
   camera.className =
     "characteristics-editor__panel characteristics-editor__camera-bounds";
   const cameraTitle = document.createElement("h2");
@@ -144,7 +145,7 @@ export function renderCharacteristicsEditor(
 
   // The camera's zoom range and the room it keeps either side of the fighters
   // (`zoomin`, `zoomout`, `tension`): the stage's frame follows them at once.
-  const zoom = document.createElement("wuik-panel");
+  const zoom = document.createElement("div");
   zoom.className =
     "characteristics-editor__panel characteristics-editor__camera-zoom";
   const zoomTitle = document.createElement("h2");
@@ -186,7 +187,7 @@ export function renderCharacteristicsEditor(
     );
   }
 
-  const boundaries = document.createElement("wuik-panel");
+  const boundaries = document.createElement("div");
   boundaries.className =
     "characteristics-editor__panel characteristics-editor__stage-boundaries";
   const boundariesTitle = document.createElement("h2");
@@ -212,7 +213,16 @@ export function renderCharacteristicsEditor(
   const shadow = buildImagePanel("shadow", stage.shadow, onChange);
   const reflection = buildImagePanel("reflection", stage.reflection, onChange);
 
-  container.append(identity, camera, zoom, boundaries, shadow, reflection);
+  // Folded sections, as the Element panel's: what a creator edits most (name,
+  // camera bounds and zoom) is open, the rest is one click away.
+  container.append(
+    foldPanel(identity, "stage-identity", true),
+    foldPanel(camera, "stage-camera", true),
+    foldPanel(zoom, "stage-zoom", true),
+    foldPanel(boundaries, "stage-boundaries", false),
+    foldPanel(shadow, "stage-shadow", false),
+    foldPanel(reflection, "stage-reflection", false),
+  );
   // The stage shows a line for the camera bound whose field is edited.
   const sideOf = (event: Event): CameraBoundSide | null => {
     const target = event.target;
@@ -317,7 +327,7 @@ function buildImagePanel(
   onChange: (command: Command) => void,
 ): HTMLElement {
   const texts = imageTexts(kind);
-  const panel = document.createElement("wuik-panel");
+  const panel = document.createElement("div");
   panel.className = `characteristics-editor__panel characteristics-editor__image characteristics-editor__${kind}`;
   const title = document.createElement("h2");
   title.textContent = texts.heading;
@@ -472,28 +482,19 @@ function buildTextField(
   stage: StageData,
   onChange: (command: Command) => void,
 ): HTMLElement {
-  const wrapper = document.createElement("div");
-  wrapper.className = "characteristics-editor__field";
-
-  const inputId = `characteristics-editor-${field}`;
-
-  const labelEl = document.createElement("label");
-  labelEl.className = "characteristics-editor__label";
-  labelEl.htmlFor = inputId;
-  labelEl.textContent = label;
-  wrapper.appendChild(labelEl);
-
-  const input = document.createElement("input");
-  input.type = "text";
-  input.id = inputId;
+  // The kit's text field, with its label.
+  const input = document.createElement("wuik-text-input") as HTMLElement & {
+    value: string;
+  };
+  input.setAttribute("label", label);
+  input.id = `characteristics-editor-${field}`;
   input.className = "characteristics-editor__input";
   input.dataset.field = field;
-  input.value = stage[field];
-  wrapper.appendChild(input);
+  input.setAttribute("value", stage[field]);
 
-  input.addEventListener("input", () => {
+  input.addEventListener("wuik-input", (event) => {
     const oldValue = stage[field];
-    const newValue = input.value;
+    const newValue = (event as CustomEvent<{ value: string }>).detail.value;
     if (newValue === oldValue) return;
     const apply = (value: string) => {
       stage[field] = value;
@@ -503,7 +504,26 @@ function buildTextField(
     onChange(fieldCommand({ oldValue, newValue, apply, coalesceKey: field }));
   });
 
-  return wrapper;
+  return input;
+}
+
+/** A panel as a folded section: its title (the first `h2`) is the summary, the rest its fields. */
+function foldPanel(
+  panel: HTMLElement,
+  key: string,
+  openByDefault: boolean,
+): HTMLElement {
+  const title = panel.querySelector("h2");
+  const section = foldedSection(
+    key,
+    title?.textContent ?? key,
+    openByDefault,
+    "characteristics-editor__section",
+  );
+  title?.remove();
+  section.details.classList.add(...panel.className.split(" ").filter(Boolean));
+  section.body.append(...panel.childNodes);
+  return section.details;
 }
 
 interface NumericFieldOptions {

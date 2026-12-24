@@ -67,7 +67,9 @@ import {
 } from "./bg-element-batch-edit.ts";
 import type { ControllerPlace } from "./bgctrl-model.ts";
 import { controllersNamingElements } from "./bgctrl-references.ts";
+import { labelledSelect } from "./compact-fields.ts";
 import { fieldCommand } from "./field-command.ts";
+import { foldedSection } from "./folded-section.ts";
 import type { SpritePicker } from "./sprite-picker.ts";
 
 export interface ElementsEditorHandle {
@@ -540,7 +542,7 @@ function deletedMessage(removed: BGElement[], stage: StageData): string {
   if (naming.count === 0) return base;
   const note = t(
     "elements.deletedControllersNote",
-    "{{count}} BG controller entries still name the removed id {{ids}}; they now name no element.",
+    "{{count}} BG controller entries still name the removed id {{ids}}; they now name no element, and a BG element added later with this id is controlled by them again.",
     { count: String(naming.count), ids: naming.ids.join(", ") },
   );
   return `${base} ${note}`;
@@ -591,27 +593,35 @@ function updateSummaryText(
   summary.textContent = parts.join(" · ");
 }
 
-const sectionOpen = new Map<string, boolean>();
-
-/** A `<details>` section of the element's fields; its open state is remembered between rebuilds. */
-function foldedSection(
+/** A folded section of the element's fields, added to `body`; returns where its fields go. */
+function foldedBodySection(
   body: HTMLElement,
   key: string,
   title: string,
   openByDefault: boolean,
 ): HTMLElement {
-  const details = document.createElement("details");
-  details.className = "elements-editor__section";
-  details.dataset.section = key;
-  details.open = sectionOpen.get(key) ?? openByDefault;
-  details.addEventListener("toggle", () => sectionOpen.set(key, details.open));
-  const summary = document.createElement("summary");
-  summary.textContent = title;
-  const inner = document.createElement("div");
-  inner.className = "elements-editor__section-body";
-  details.append(summary, inner);
-  body.appendChild(details);
-  return inner;
+  const section = foldedSection(key, title, openByDefault);
+  body.appendChild(section.details);
+  return section.body;
+}
+
+/** Puts the two fields of a pair (X and Y) on one row, in place of the first. */
+function pairFields(
+  container: HTMLElement,
+  first: string,
+  second: string,
+): void {
+  const a = container
+    .querySelector<HTMLElement>(`[data-field="${first}"]`)
+    ?.closest(".elements-editor__field");
+  const b = container
+    .querySelector<HTMLElement>(`[data-field="${second}"]`)
+    ?.closest(".elements-editor__field");
+  if (!a || !b) return;
+  const row = document.createElement("div");
+  row.className = "elements-editor__pair";
+  a.replaceWith(row);
+  row.append(a, b);
 }
 
 function buildBody(
@@ -637,7 +647,7 @@ function buildBody(
 
   // The fields in folded sections, so that the animation's and the position are
   // in sight without scrolling; a section keeps the state the user gave it.
-  const general = foldedSection(
+  const general = foldedBodySection(
     body,
     "general",
     t("elements.sectionGeneral", "General"),
@@ -645,20 +655,20 @@ function buildBody(
   );
   const animation =
     el.type === "anim"
-      ? foldedSection(
+      ? foldedBodySection(
           body,
           "animation",
           t("elements.sectionAnimation", "Animation"),
           true,
         )
       : null;
-  const position = foldedSection(
+  const position = foldedBodySection(
     body,
     "position",
     t("elements.sectionPosition", "Position"),
     true,
   );
-  const drawing = foldedSection(
+  const drawing = foldedBodySection(
     body,
     "drawing",
     t("elements.sectionDrawing", "Drawing"),
@@ -679,33 +689,32 @@ function buildBody(
     ),
   );
 
-  const typeSelect = document.createElement("select");
-  typeSelect.className = "elements-editor__input";
-  typeSelect.dataset.field = "type";
   // The element's `type` enum values ("normal"/"parallax"/"anim") are raw
   // stage data (this format's own vocabulary), never translated -- same
   // rule as every other raw domain value in this app.
-  for (const value of ["normal", "parallax", "anim"] as BGElementType[]) {
-    const option = document.createElement("option");
-    option.value = value;
-    option.textContent = value;
-    typeSelect.appendChild(option);
-  }
-  typeSelect.value = el.type;
-  typeSelect.addEventListener("change", () => {
-    const newType = typeSelect.value as BGElementType;
-    if (newType === el.type) return;
-    const oldValue = elementKind(el);
-    const newValue = kindAfterSwitch(oldValue, newType);
-    const apply = (kind: ElementKind) => {
-      el.type = kind.type;
-      restoreSprite(el, kind);
-      rerender();
-    };
-    apply(newValue);
-    onChange(fieldCommand({ oldValue, newValue, apply }));
-  });
-  general.appendChild(wrapField(t("elements.typeLabel", "Type"), typeSelect));
+  general.appendChild(
+    labelledSelect({
+      field: "type",
+      label: t("elements.typeLabel", "Type"),
+      value: el.type,
+      choices: (["normal", "parallax", "anim"] as BGElementType[]).map(
+        (value) => [value, value] as const,
+      ),
+      onCommit: (value) => {
+        const newType = value as BGElementType;
+        if (newType === el.type) return;
+        const oldValue = elementKind(el);
+        const newValue = kindAfterSwitch(oldValue, newType);
+        const apply = (kind: ElementKind) => {
+          el.type = kind.type;
+          restoreSprite(el, kind);
+          rerender();
+        };
+        apply(newValue);
+        onChange(fieldCommand({ oldValue, newValue, apply }));
+      },
+    }),
+  );
 
   if (el.type === "normal" || el.type === "parallax") {
     general.appendChild(
@@ -737,34 +746,28 @@ function buildBody(
     );
   }
 
-  const layerSelect = document.createElement("select");
-  layerSelect.className = "elements-editor__input";
-  layerSelect.dataset.field = "layerNo";
-  for (const [value, label] of [
-    ["0", t("elements.layerBehind", "Behind characters")],
-    ["1", t("elements.layerFront", "In front of characters")],
-  ]) {
-    const option = document.createElement("option");
-    option.value = value;
-    option.textContent = label;
-    layerSelect.appendChild(option);
-  }
-  layerSelect.value = String(el.layerNo);
-  layerSelect.addEventListener("change", () => {
-    const oldValue = el.layerNo;
-    const newValue = Number(layerSelect.value);
-    if (newValue === oldValue) return;
-    const apply = (value: number) => {
-      el.layerNo = value;
-      updateSummaryText(summary, el, spriteGroups);
-      layerSelect.value = String(value);
-    };
-    apply(newValue);
-    onChange(fieldCommand({ oldValue, newValue, apply }));
+  const layerSelect = labelledSelect({
+    field: "layerNo",
+    label: t("elements.layerLabel", "Layer"),
+    value: String(el.layerNo),
+    choices: [
+      ["0", t("elements.layerBehind", "Behind characters")],
+      ["1", t("elements.layerFront", "In front of characters")],
+    ],
+    onCommit: (chosen) => {
+      const oldValue = el.layerNo;
+      const newValue = Number(chosen);
+      if (newValue === oldValue) return;
+      const apply = (value: number) => {
+        el.layerNo = value;
+        updateSummaryText(summary, el, spriteGroups);
+        layerSelect.value = String(value);
+      };
+      apply(newValue);
+      onChange(fieldCommand({ oldValue, newValue, apply }));
+    },
   });
-  general.appendChild(
-    wrapField(t("elements.layerLabel", "Layer"), layerSelect),
-  );
+  general.appendChild(layerSelect);
 
   general.appendChild(
     buildNumericField(
@@ -881,6 +884,10 @@ function buildBody(
       coalesceKey("tileSpacingY"),
     ),
   );
+  pairFields(position, "startX", "startY");
+  pairFields(position, "deltaX", "deltaY");
+  pairFields(drawing, "tileX", "tileY");
+  pairFields(drawing, "tileSpacingX", "tileSpacingY");
 }
 
 /** The BG controllers that act on the element, one button each; `null` when none does. */
@@ -933,17 +940,18 @@ function buildTextField(
   onChange: (command: Command) => void,
   coalesceKey?: string,
 ): HTMLElement {
-  const input = document.createElement("input");
-  input.type = "text";
-  input.className = "elements-editor__input";
+  const input = document.createElement("wuik-text-input") as HTMLElement & {
+    value: string;
+  };
+  input.setAttribute("label", label);
+  input.setAttribute("value", initialValue);
   input.dataset.field = field;
-  input.value = initialValue;
 
   let currentValue = initialValue;
 
-  input.addEventListener("input", () => {
+  input.addEventListener("wuik-input", (event) => {
     const oldValue = currentValue;
-    const newValue = input.value;
+    const newValue = (event as CustomEvent<{ value: string }>).detail.value;
     if (newValue === oldValue) return;
     const apply = (value: string) => {
       commit(value);
@@ -954,7 +962,7 @@ function buildTextField(
     onChange(fieldCommand({ oldValue, newValue, apply, coalesceKey }));
   });
 
-  return wrapField(label, input);
+  return input;
 }
 
 function buildNumericField(
@@ -1381,44 +1389,40 @@ function buildBatchSpriteControl(
   const container = document.createElement("div");
   container.className = "elements-editor__batch-control";
 
-  const select = document.createElement("select");
-  select.className = "elements-editor__input";
-  select.dataset.field = "batch-sprite";
-
-  const placeholder = document.createElement("option");
-  placeholder.value = BATCH_SPRITE_NOT_CHOSEN;
-  placeholder.textContent = t(
-    "elements.batch.chooseSpriteOption",
-    "Choose a sprite to apply…",
-  );
-  select.appendChild(placeholder);
-
-  const clearOption = document.createElement("option");
-  clearOption.value = UNSET_OPTION_VALUE;
-  clearOption.textContent = t(
-    "elements.batch.clearSpriteOption",
-    "— none (clear sprite) —",
-  );
-  select.appendChild(clearOption);
-
+  const choices: Array<readonly [string, string]> = [
+    [
+      BATCH_SPRITE_NOT_CHOSEN,
+      t("elements.batch.chooseSpriteOption", "Choose a sprite to apply…"),
+    ],
+    [
+      UNSET_OPTION_VALUE,
+      t("elements.batch.clearSpriteOption", "— none (clear sprite) —"),
+    ],
+  ];
   for (const group of spriteGroups ?? []) {
     for (const sprite of group.sprites) {
-      const option = document.createElement("option");
-      const optionValue = `${sprite.group},${sprite.image}`;
-      option.value = optionValue;
-      option.textContent = t(
-        "elements.spriteOptionLabel",
-        "{{group}}, {{image}} ({{width}}×{{height}})",
-        {
-          group: String(sprite.group),
-          image: String(sprite.image),
-          width: String(sprite.width),
-          height: String(sprite.height),
-        },
-      );
-      select.appendChild(option);
+      choices.push([
+        `${sprite.group},${sprite.image}`,
+        t(
+          "elements.spriteOptionLabel",
+          "{{group}}, {{image}} ({{width}}×{{height}})",
+          {
+            group: String(sprite.group),
+            image: String(sprite.image),
+            width: String(sprite.width),
+            height: String(sprite.height),
+          },
+        ),
+      ]);
     }
   }
+  const select = labelledSelect({
+    field: "batch-sprite",
+    label: t("elements.batch.spriteReferenceLabel", "Sprite reference"),
+    value: BATCH_SPRITE_NOT_CHOSEN,
+    choices,
+    onCommit: () => {},
+  });
 
   const applyButton = document.createElement("wuik-button");
   applyButton.setAttribute("variant", "secondary");
@@ -1430,7 +1434,7 @@ function buildBatchSpriteControl(
     "Apply sprite",
   );
 
-  select.addEventListener("change", () => {
+  select.addEventListener("wuik-change", () => {
     applyButton.toggleAttribute(
       "disabled",
       select.value === BATCH_SPRITE_NOT_CHOSEN,
@@ -1443,12 +1447,6 @@ function buildBatchSpriteControl(
     onApplySprite({ group, image });
   });
 
-  container.append(
-    wrapField(
-      t("elements.batch.spriteReferenceLabel", "Sprite reference"),
-      select,
-    ),
-    applyButton,
-  );
+  container.append(select, applyButton);
   return container;
 }

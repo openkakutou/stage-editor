@@ -118,6 +118,55 @@ interface PanelCallbacks {
 interface AssetState {
   name: string;
   bytes: Uint8Array | null;
+  /** The numbers a model assigned to a blank stage takes from Ikemen GO's defaults, or the stage's own. */
+  numbers?: ModelNumbers;
+}
+
+/** What a stage that has a model reads when its file gives none: scale 1, fov 40, near 0.1, far 10000 (the library's `Parse`, `model_defaults_test.go`). */
+interface ModelNumbers {
+  scale: [number, number, number];
+  fov: number;
+  near: number;
+  far: number;
+}
+
+const IKEMEN_MODEL_NUMBERS: ModelNumbers = {
+  scale: [1, 1, 1],
+  fov: 40,
+  near: 0.1,
+  far: 10000,
+};
+
+function readNumbers(stage: StageData): ModelNumbers {
+  return {
+    scale: [stage.model.scaleX, stage.model.scaleY, stage.model.scaleZ],
+    fov: stage.bgDef.fov,
+    near: stage.bgDef.near,
+    far: stage.bgDef.far,
+  };
+}
+
+function writeNumbers(stage: StageData, numbers: ModelNumbers): void {
+  [stage.model.scaleX, stage.model.scaleY, stage.model.scaleZ] = numbers.scale;
+  stage.bgDef.fov = numbers.fov;
+  stage.bgDef.near = numbers.near;
+  stage.bgDef.far = numbers.far;
+}
+
+/** A blank stage: no 3D value set, none written to a file. A model assigned to it would be scaled to nothing. */
+function hasNoModelNumbers(stage: StageData): boolean {
+  const written = stage.written3D;
+  const { scale, fov, near, far } = readNumbers(stage);
+  return (
+    scale.every((value) => value === 0) &&
+    fov === 0 &&
+    near === 0 &&
+    far === 0 &&
+    !written.modelScale &&
+    !written.fov &&
+    !written.near &&
+    !written.far
+  );
 }
 
 /**
@@ -159,17 +208,26 @@ function buildModelPanel(
   panel.appendChild(title);
 
   function changeModel(after: AssetState): void {
+    const takesDefaults = after.name !== "" && hasNoModelNumbers(stage);
     const { apply, command } = assetCommand({
-      before: { name: stage.bgDef.modelFile, bytes: session.modelBytes },
-      after,
+      before: {
+        name: stage.bgDef.modelFile,
+        bytes: session.modelBytes,
+        numbers: readNumbers(stage),
+      },
+      after: {
+        ...after,
+        numbers: takesDefaults ? IKEMEN_MODEL_NUMBERS : readNumbers(stage),
+      },
       read: () => ({ name: stage.bgDef.modelFile, bytes: session.modelBytes }),
       write: (state) => {
         stage.bgDef.modelFile = state.name;
+        if (state.numbers) writeNumbers(stage, state.numbers);
         session.setModelBytes(state.bytes);
       },
       rerender: callbacks.rerender,
     });
-    apply(after);
+    apply(takesDefaults ? { ...after, numbers: IKEMEN_MODEL_NUMBERS } : after);
     callbacks.onChange(command);
   }
 

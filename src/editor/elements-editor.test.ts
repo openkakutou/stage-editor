@@ -31,6 +31,12 @@ function typeInto(
   );
   if (!input) throw new Error(`no ${field} field`);
   input.value = value;
+  if (input.localName === "wuik-select") {
+    input.dispatchEvent(
+      new CustomEvent("wuik-change", { detail: { value }, bubbles: true }),
+    );
+    return;
+  }
   if (input.localName === "wuik-text-input") {
     // A kit field says what happens to it with its own events: typing is
     // `wuik-input`, leaving the field is `wuik-change`.
@@ -671,6 +677,8 @@ describe("renderElementsEditor — deleting an element a BG controller names", (
     )?.textContent;
     expect(status).toContain("2 BG controller entries");
     expect(status).toContain("id 12");
+    // The consequence in the game: an element given this id later is acted on again.
+    expect(status).toContain("a BG element added later with this id");
     expect(stage.bgCtrlDefs?.[0]?.ctrlIds).toEqual([12]);
     expect(stage.bgCtrlDefs?.[0]?.controllers?.[0]?.ctrlIds).toEqual([12, 30]);
   });

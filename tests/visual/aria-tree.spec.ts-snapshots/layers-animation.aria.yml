@@ -46,9 +46,9 @@
   - button "Add a frame after the chosen one": +
   - heading "Element" [level=2]
   - paragraph: fire · anim · layer 0 · (0, 0)
-  - group: General
-  - group:
-    - text: Animation
+  - group "General"
+  - group "Animation":
+    - text: ""
     - paragraph: Animation 1 · frame 2 of 3
     - text: 1, 0
     - button "Choose a sprite for frame 2": Choose…
@@ -72,9 +72,9 @@
       - option "2"
       - option "3"
     - button "New animation"
-  - group:
+  - group "Position":
     - text: Position Start X
     - spinbutton "Start X": "0"
     - text: Start Y
     - spinbutton "Start Y": "0"
-  - group: Drawing
+  - group "Drawing"

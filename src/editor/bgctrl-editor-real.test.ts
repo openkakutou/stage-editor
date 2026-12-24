@@ -1,10 +1,11 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { CommandStack } from "@openkakutou/web-ui-kit";
 // The BG controller panel on a real stage (cvs2london, a copy in
 // src/wasm/testdata/real-stages), through the real stage module: an edit
 // changes its own lines in the saved file, and undoing every edit gives the
 // original bytes back (stage decision 019).
-import { readFileSync } from "node:fs";
-import path from "node:path";
-import { CommandStack } from "@openkakutou/web-ui-kit";
+import { commitKitField } from "../test-support/kit-fields.ts";
 import "@openkakutou/web-ui-kit";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
@@ -82,8 +83,7 @@ const originalText = new TextDecoder().decode(original);
 function edit(root: HTMLElement, field: string, value: string): void {
   const input = root.querySelector<HTMLInputElement>(`[data-field="${field}"]`);
   if (!input) throw new Error(`no field ${field}`);
-  input.value = value;
-  input.dispatchEvent(new Event("blur"));
+  commitKitField(input, value);
 }
 
 describe("the BG controller panel on cvs2london", () => {

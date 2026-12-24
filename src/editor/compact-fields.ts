@@ -36,15 +36,17 @@ export function compactNumber(options: {
   return host;
 }
 
-/** A kit select with a visible label. */
+/** A kit select with a visible label; its `value` is the chosen option's. */
 export function labelledSelect(options: {
   field: string;
   label: string;
   value: string;
   choices: ReadonlyArray<readonly [string, string]>;
   onCommit(value: string): void;
-}): HTMLElement {
-  const host = document.createElement("wuik-select");
+}): HTMLElement & { value: string } {
+  const host = document.createElement("wuik-select") as HTMLElement & {
+    value: string;
+  };
   host.setAttribute("label", options.label);
   host.dataset.field = options.field;
   for (const [value, text] of options.choices) {

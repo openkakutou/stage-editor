@@ -14,7 +14,7 @@ import type { LoadedModel } from "./editor/model-preview.ts";
 import { initAppI18n } from "./i18n/i18n.ts";
 import { renderApp } from "./main.ts";
 import { appShortcutManager } from "./shortcuts/app-shortcut-manager.ts";
-import { commitKitField } from "./test-support/kit-fields.ts";
+import { commitKitField, typeInKitField } from "./test-support/kit-fields.ts";
 import { defaultDrawComposition } from "./viewer/canvas-draw.ts";
 import { resetWasmBridgeForTests } from "./wasm/bridge.ts";
 import type { WasmBridgeOptions } from "./wasm/bridge.ts";
@@ -328,7 +328,7 @@ describe("renderApp — undo/redo integration (backlog item 008)", () => {
     );
     if (!nameInput) throw new Error("no name input");
     nameInput.value = "Renamed";
-    nameInput.dispatchEvent(new Event("input"));
+    typeInKitField(nameInput);
 
     expect(getStageDocument()?.stage.name).toBe("Renamed");
     expect(undoButton(root).hasAttribute("disabled")).toBe(false);
@@ -373,7 +373,7 @@ describe("renderApp — undo/redo integration (backlog item 008)", () => {
     );
     if (!nameInput) throw new Error("no name input");
     nameInput.value = "Renamed";
-    nameInput.dispatchEvent(new Event("input"));
+    typeInKitField(nameInput);
     expect(commandStack.canUndo).toBe(true);
 
     const doc = getStageDocument();
@@ -447,7 +447,7 @@ describe("renderApp — keyboard shortcuts wiring (backlog item 009)", () => {
     );
     if (!nameInput) throw new Error("no name input");
     nameInput.value = "Renamed";
-    nameInput.dispatchEvent(new Event("input"));
+    typeInKitField(nameInput);
     expect(getStageDocument()?.stage.name).toBe("Renamed");
 
     dispatchShortcut(window, { key: "z", ctrlKey: true });
@@ -469,7 +469,7 @@ describe("renderApp — keyboard shortcuts wiring (backlog item 009)", () => {
     );
     if (!nameInput) throw new Error("no name input");
     nameInput.value = "Renamed";
-    nameInput.dispatchEvent(new Event("input"));
+    typeInKitField(nameInput);
 
     dispatchShortcut(nameInput, { key: "z", ctrlKey: true });
 
@@ -553,7 +553,7 @@ describe("renderApp — keyboard shortcuts wiring (backlog item 009)", () => {
     // into a single history entry regardless of listener count, which
     // would defeat what this test is actually checking.
     nameInput.value = "AAA";
-    nameInput.dispatchEvent(new Event("input"));
+    typeInKitField(nameInput);
     root
       .querySelector<HTMLElement>('[data-action="add-element"]')
       ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -683,10 +683,8 @@ describe("renderApp — live locale switching (backlog item 010)", () => {
     expect(switcher?.getAttribute("label")).toBe("Language");
 
     blankStageButton(root).click();
-    const nameLabel = root.querySelector(
-      'label[for="characteristics-editor-name"]',
-    );
-    expect(nameLabel?.textContent).toBe("Name");
+    const nameField = () => root.querySelector('[data-field="name"]');
+    expect(nameField()?.getAttribute("label")).toBe("Name");
 
     await i18n.changeLanguage("fr");
 
@@ -697,10 +695,7 @@ describe("renderApp — live locale switching (backlog item 010)", () => {
     expect(root.querySelector('[data-action="redo"]')?.textContent).toBe(
       "Rétablir",
     );
-    expect(
-      root.querySelector('label[for="characteristics-editor-name"]')
-        ?.textContent,
-    ).toBe("Nom");
+    expect(nameField()?.getAttribute("label")).toBe("Nom");
     expect(root.querySelector('[data-action="add-element"]')?.textContent).toBe(
       "Ajouter",
     );
@@ -738,7 +733,7 @@ describe("renderApp — the work shell", () => {
     );
     if (!nameInput) throw new Error("no name input");
     nameInput.value = value;
-    nameInput.dispatchEvent(new Event("input"));
+    typeInKitField(nameInput);
   }
 
   function unsavedMark(root: HTMLElement): string | undefined {
@@ -1042,7 +1037,11 @@ describe("renderApp — the 3D model in the middle (backlog item 019)", () => {
     expect(renderers).toHaveLength(0);
   });
 
-  it("keeps one live WebGL context across ten stages opened in a row", async () => {
+  // Three, not ten: each opening builds the whole app again (the kit's fields
+  // make that about a second in jsdom), and ten took the 5 seconds of a test on
+  // a busy machine. The ten stages are opened in a real browser by
+  // `tests/visual/model-stage.visual.spec.ts`, with a model of one triangle.
+  it("keeps one live WebGL context across three stages opened in a row", async () => {
     resetWasmBridgeForTests();
     resetStageDocumentForTests();
     resetCommandStackForTests();
@@ -1054,7 +1053,7 @@ describe("renderApp — the 3D model in the middle (backlog item 019)", () => {
     });
     const live = () => renderers.filter((renderer) => !renderer.lost).length;
 
-    for (let opened = 1; opened <= 10; opened += 1) {
+    for (let opened = 1; opened <= 3; opened += 1) {
       await selectFolder(root, londonFolder(`stage${opened}`, true));
       await vi.waitFor(() => expect(renderers).toHaveLength(opened));
       expect(live()).toBe(1);

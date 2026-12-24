@@ -111,6 +111,12 @@ describe("isEditableTarget", () => {
     expect(isEditableTarget(input)).toBe(true);
   });
 
+  it("is true for the kit's text field (a keydown inside its shadow tree is seen from the page as coming from the host), number boxes included", () => {
+    const host = document.createElement("wuik-text-input");
+    host.setAttribute("type", "number");
+    expect(isEditableTarget(host)).toBe(true);
+  });
+
   it("is true for a contenteditable element", () => {
     const el = document.createElement("div");
     el.setAttribute("contenteditable", "true");

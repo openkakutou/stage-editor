@@ -357,6 +357,62 @@ describe("renderModelEditor — model file assignment", () => {
     expect(root.querySelector('[data-field="model.offsetX"]')).not.toBeNull();
   });
 
+  it("gives a blank stage Ikemen GO's model defaults when a model is assigned, so that the model is not scaled to nothing, and undo takes them back", async () => {
+    const blank = stage({ model: model({ scaleX: 0, scaleY: 0, scaleZ: 0 }) });
+    const readFileBytes = vi.fn().mockResolvedValue(new Uint8Array([1, 2]));
+    const { root, history } = mount(blank, NO_ASSETS, { readFileBytes });
+
+    selectFile(
+      root.querySelector(
+        ".model-editor__model .model-editor__drop-zone",
+      ) as Element,
+      new File(["x"], "city.glb"),
+    );
+    await vi.waitFor(() => expect(blank.bgDef.modelFile).toBe("city.glb"));
+
+    expect([
+      blank.model.scaleX,
+      blank.model.scaleY,
+      blank.model.scaleZ,
+    ]).toEqual([1, 1, 1]);
+    expect([blank.bgDef.fov, blank.bgDef.near, blank.bgDef.far]).toEqual([
+      40, 0.1, 10000,
+    ]);
+    expect(blank.written3D.modelScale).toBe(false);
+
+    history.undo();
+    expect([
+      blank.model.scaleX,
+      blank.bgDef.fov,
+      blank.bgDef.near,
+      blank.bgDef.far,
+    ]).toEqual([0, 0, 0, 0]);
+  });
+
+  it("leaves a stage that has its own 3D values as they are when a model is assigned", async () => {
+    const tuned = stage({
+      bgDef: bgDef({ near: 2, far: 500, fov: 30 }),
+      model: model({ scaleX: 3, scaleY: 3, scaleZ: 3 }),
+    });
+    const readFileBytes = vi.fn().mockResolvedValue(new Uint8Array([1, 2]));
+    const { root } = mount(tuned, NO_ASSETS, { readFileBytes });
+
+    selectFile(
+      root.querySelector(
+        ".model-editor__model .model-editor__drop-zone",
+      ) as Element,
+      new File(["x"], "city.glb"),
+    );
+    await vi.waitFor(() => expect(tuned.bgDef.modelFile).toBe("city.glb"));
+
+    expect([
+      tuned.model.scaleX,
+      tuned.bgDef.fov,
+      tuned.bgDef.near,
+      tuned.bgDef.far,
+    ]).toEqual([3, 30, 2, 500]);
+  });
+
   it("committing an Offset/Scale edit pushes into the live preview's updateTransform, without remounting", () => {
     const loadedStage = stage();
     const { root, preview } = mount(loadedStage, {

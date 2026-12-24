@@ -1,7 +1,7 @@
 import type { Command } from "@openkakutou/web-ui-kit";
 import { describe, expect, it, vi } from "vitest";
 import { initAppI18n } from "../i18n/i18n.ts";
-import { commitKitField } from "../test-support/kit-fields.ts";
+import { commitKitField, typeInKitField } from "../test-support/kit-fields.ts";
 import type { StageData } from "../wasm/types.ts";
 import {
   defaultReflection,
@@ -107,7 +107,7 @@ describe("renderCharacteristicsEditor", () => {
 
     const input = inputFor(root, "author");
     input.value = "";
-    input.dispatchEvent(new Event("input"));
+    typeInKitField(input);
 
     expect(stage.author).toBe("");
     expect(onChange).toHaveBeenCalledTimes(1);
@@ -161,7 +161,7 @@ describe("renderCharacteristicsEditor", () => {
 
     const input = inputFor(root, "name");
     input.value = "Renamed Stage";
-    input.dispatchEvent(new Event("input"));
+    typeInKitField(input);
 
     expect(stage.name).toBe("Renamed Stage");
     pushed?.undo();
@@ -221,11 +221,11 @@ describe("renderCharacteristicsEditor", () => {
 
     const nameInput = inputFor(root, "name");
     nameInput.value = "A";
-    nameInput.dispatchEvent(new Event("input"));
+    typeInKitField(nameInput);
 
     const authorInput = inputFor(root, "author");
     authorInput.value = "B";
-    authorInput.dispatchEvent(new Event("input"));
+    typeInKitField(authorInput);
 
     expect(commands).toHaveLength(2);
     expect(commands[0].coalesceKey).not.toBe(commands[1].coalesceKey);
@@ -241,10 +241,9 @@ describe("renderCharacteristicsEditor — localized rendering (backlog item 010)
 
     renderCharacteristicsEditor(root, stageWith());
 
-    expect(root.querySelector("h2")?.textContent).toBe("Identité");
+    expect(root.querySelector("summary")?.textContent).toBe("Identité");
     expect(
-      root.querySelector('label[for="characteristics-editor-name"]')
-        ?.textContent,
+      root.querySelector('[data-field="name"]')?.getAttribute("label"),
     ).toBe("Nom");
     expect(
       root.querySelector(

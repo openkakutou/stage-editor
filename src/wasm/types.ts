@@ -225,6 +225,14 @@ export interface BGElement {
   mask?: number | null;
   /** `zoomdelta`: how much of the camera's zoom the layer follows, per axis; `null` when the file has none (1, 1). */
   zoomDelta?: [number, number] | null;
+  /** The keys of a video element (`type = video`), as written: none of them absent is a `null` (stage v0.36). */
+  video?: {
+    path: string;
+    volume: number | null;
+    scaleMode: string | null;
+    scaleFilter: string | null;
+    loop: boolean | null;
+  } | null;
 }
 
 /** The box the camera's own position is clamped to (`[Camera]` bounds). */

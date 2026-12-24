@@ -25,6 +25,9 @@ for (const locale of ["en", "fr"]) {
     await page.evaluate(() => document.fonts.ready);
     const shadow = page.locator(".characteristics-editor__shadow");
     const reflection = page.locator(".characteristics-editor__reflection");
+    // The sections fold; these two are closed until asked for.
+    await shadow.locator("summary").click();
+    await reflection.locator("summary").click();
     await expect(shadow).toBeVisible();
 
     await waitForVisualReady(page);

@@ -126,7 +126,7 @@
     "fieldsHeading": "Élément",
     "batchHeading": "{{count}} éléments sélectionnés",
     "selectHint": "Sélectionnez un élément dans la liste, ou cliquez-le sur le stage, pour modifier ses champs. Sélectionnez-en plusieurs pour les modifier ensemble.",
-    "deletedControllersNote": "{{count}} entrées de contrôleurs BG nomment encore l'id {{ids}} supprimé ; elles ne nomment plus aucun élément.",
+    "deletedControllersNote": "{{count}} entrées de contrôleurs BG nomment encore l'id {{ids}} supprimé ; elles ne nomment plus aucun élément, et un élément BG ajouté plus tard avec cet id serait de nouveau contrôlé par elles.",
     "idLabel": "ID",
     "controllersHeading": "Contrôleurs",
     "sectionGeneral": "Général",

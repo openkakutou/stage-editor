@@ -86,6 +86,11 @@ export function isEditableTarget(target: EventTarget | null): boolean {
   if (target.tagName === "TEXTAREA") {
     return true;
   }
+  // The kit's text field: a keydown from the native input in its shadow tree
+  // reaches the page's listeners with the host as target.
+  if (target.localName === "wuik-text-input") {
+    return true;
+  }
   if (target.tagName === "INPUT") {
     const type = (target as HTMLInputElement).type || "text";
     return TEXT_ENTRY_INPUT_TYPES.has(type);

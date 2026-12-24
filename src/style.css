@@ -443,24 +443,16 @@ wuik-app-shell {
   color: var(--wuik-color-text-muted);
 }
 
-.characteristics-editor__camera-bounds,
-.characteristics-editor__stage-boundaries {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr));
+/* The camera bounds and the stage boundaries are folded sections: their fields are a grid in the section's body. */
+.characteristics-editor__camera-bounds > .characteristics-editor__section-body,
+.characteristics-editor__stage-boundaries
+  > .characteristics-editor__section-body {
   align-items: end;
-  gap: var(--wuik-space-3);
 }
 
-.characteristics-editor__camera-bounds h2,
-.characteristics-editor__stage-boundaries h2 {
-  grid-column: 1 / -1;
-}
-
-.characteristics-editor__image {
-  display: grid;
+.characteristics-editor__image > .characteristics-editor__section-body {
   grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
   align-items: start;
-  gap: var(--wuik-space-3);
 }
 
 .characteristics-editor__image h2 {
@@ -1318,4 +1310,43 @@ wuik-text-input:is(
   ) {
   display: block;
   width: 100%;
+}
+
+/* The Stage tab's sections fold like the Element panel's; two number boxes share a row. */
+details.characteristics-editor__panel {
+  padding: var(--wuik-space-2) var(--wuik-space-3);
+  border: 1px solid var(--wuik-color-border);
+  border-radius: var(--wuik-space-2);
+  background: var(--wuik-color-surface);
+}
+
+.characteristics-editor__section > summary {
+  padding-block: var(--wuik-space-1);
+  font-weight: var(--wuik-font-weight-medium);
+  cursor: pointer;
+}
+
+.characteristics-editor__section-body {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+  gap: var(--wuik-space-2);
+  padding-block: var(--wuik-space-2);
+}
+
+/* A text field, a note or a panel's own block takes the whole row. */
+.characteristics-editor__section-body > :not(.characteristics-editor__field),
+.characteristics-editor__section-body > wuik-text-input:not([type="number"]) {
+  grid-column: 1 / -1;
+}
+
+/* Fields that go in pairs in the Element panel. */
+.elements-editor__pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--wuik-space-2);
+}
+
+.elements-editor__pair .elements-editor__field,
+.elements-editor__pair wuik-text-input {
+  min-width: 0;
 }

@@ -22,3 +22,10 @@ Status: accepted (backlog item 023).
 - The fields of a frame, and the number fields of the Element panel, the Stage tab and the 3D model, are the kit's `<wuik-text-input compact type="number">` named by their `aria-label` (`compact-fields.ts` for the animation, a `wuik-change` event instead of the native `change`); selects and checkboxes are `<wuik-select>` and `<wuik-checkbox>`. A field with a help text gives it as the kit's `hint`, which describes the field inside the kit's own shadow tree (an `aria-describedby` to an id of the page cannot).
 - The Element panel: the title and the summary on one line, the fields in `<details>` sections (General, Animation, Position, Drawing) whose open state is remembered per section. There are no motion fields in the editor today, so no Motion section.
 - The strip's keys are a `<wuik-help-hint>`.
+
+## Revision 3 (backlog item 025)
+
+- Every form control of the editor's forms is the kit's (`wuik-text-input`, `wuik-select`, `wuik-checkbox`), but the folder input, the file drop zones and the buttons. A form with a visible label gives it as the kit's `label`; a number box that shares a row is compact and named by `aria-label`.
+- The kit's text field is a custom element: a keydown inside it is seen by the page's listeners as coming from the host. `isEditableTarget` knows `wuik-text-input`, so Delete and Undo do not run on the document from a field (this was missing for the compact number boxes of v0.20.0).
+- Playwright: a kit field is `[data-field="x"] input` (or `select`) for `fill`, `selectOption` and focus; `locator.focus()` on the host did not give the focus in the container.
+- Sections of the Stage tab are `<details>` (`folded-section.ts`, shared with the Element panel); their panels are plain `div`s, not `wuik-panel`s: a node moved out of a `wuik-panel` keeps its stale slot in jsdom and the events stopped there.

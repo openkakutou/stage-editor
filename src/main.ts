@@ -884,7 +884,10 @@ export function renderApp(
     }
 
     if (focusCharacteristics) {
-      characteristicsContainer.querySelector<HTMLElement>("input")?.focus();
+      // The first field: the kit's text field gives the focus to its native input.
+      characteristicsContainer
+        .querySelector<HTMLElement>("wuik-text-input, input")
+        ?.focus();
     }
   }
 

@@ -79,7 +79,7 @@ test("the list is one Tab stop, the arrow keys move in it, and Tab goes on to th
     await page.keyboard.press("ArrowDown");
     await expect(rows.nth(1)).toHaveAttribute("selected", "");
     await expect(rows.nth(1).locator("button")).toBeFocused();
-    await expect(page.locator('[data-field="bgctrl-type"]')).toHaveValue(
+    await expect(page.locator('[data-field="bgctrl-type"] select')).toHaveValue(
       "posadd",
     );
     await page.keyboard.press("End");
@@ -87,14 +87,20 @@ test("the list is one Tab stop, the arrow keys move in it, and Tab goes on to th
 
     // ...and Tab leaves it, through the stage's own controls, for the
     // controller's fields in the right column.
-    const type = page.locator('.workspace__fields [data-field="bgctrl-type"]');
+    const type = page.locator(
+      '.workspace__fields [data-field="bgctrl-type"] select',
+    );
     for (let presses = 0; presses < 14; presses += 1) {
-      if (await type.evaluate((el) => el === document.activeElement)) break;
+      if (await type.evaluate((el) => el.getRootNode().activeElement === el)) {
+        break;
+      }
       await page.keyboard.press("Tab");
     }
     await expect(type).toBeFocused();
     await page.keyboard.press("Tab");
-    await expect(page.locator('[data-field="bgctrl-time"]')).toBeFocused();
+    await expect(
+      page.locator('[data-field="bgctrl-time"] input'),
+    ).toBeFocused();
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
@@ -108,14 +114,16 @@ test("a field's error shows beside it and the stage keeps what it had", async ({
     await open(page, folder);
     await page.locator(".bgctrl-editor__list wuik-list-row").nth(1).click();
 
-    const x = page.locator('[data-field="bgctrl-param-x"]');
+    const x = page.locator('[data-field="bgctrl-param-x"] input');
     await x.fill("abc");
     await page.keyboard.press("Tab");
 
+    // The kit's field marks itself invalid and says why.
     await expect(x).toHaveAttribute("aria-invalid", "true");
-    await expect(
-      x.locator("xpath=..").locator(".bgctrl-editor__field-error"),
-    ).toContainText("number");
+    await expect(page.locator('[data-field="bgctrl-param-x"]')).toHaveAttribute(
+      "error",
+      /number/,
+    );
     await expect(page.locator(".app-unsaved")).toHaveAttribute(
       "data-state",
       "saved",
@@ -171,7 +179,7 @@ test("an edit of a controller is seen on the stage at once, and undo takes it ba
     await waitForVisualReady(page);
     const before = await canvas.screenshot();
 
-    const x = page.locator('[data-field="bgctrl-param-x"]');
+    const x = page.locator('[data-field="bgctrl-param-x"] input');
     await x.fill("40");
     await page.keyboard.press("Tab");
     await expect(page.locator(".app-unsaved")).toHaveAttribute(
@@ -230,7 +238,7 @@ test("the form is in the right column, with the stage in sight while a value is 
 
     // At 1024 the three columns stay: the form is still beside the stage.
     await page.setViewportSize({ width: 1024, height: 768 });
-    const x = page.locator('[data-field="bgctrl-param-x"]');
+    const x = page.locator('[data-field="bgctrl-param-x"] input');
     await x.focus();
     await expect(page.locator(".stage-preview__canvas")).toBeInViewport();
     await expect(x).toBeInViewport();

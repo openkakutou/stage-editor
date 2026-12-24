@@ -1,6 +1,11 @@
 import "@openkakutou/web-ui-kit";
 import { CommandStack } from "@openkakutou/web-ui-kit";
 import { describe, expect, it } from "vitest";
+import {
+  chooseKitOption,
+  commitKitField,
+  toggleKitField,
+} from "../test-support/kit-fields.ts";
 import type { BGCtrlDef, BGElement, StageData } from "../wasm/types.ts";
 import { renderBgCtrlEditor } from "./bgctrl-editor.ts";
 
@@ -75,9 +80,8 @@ function field(root: HTMLElement, id: string): HTMLInputElement {
   return input;
 }
 
-function blur(input: HTMLInputElement, value: string): void {
-  input.value = value;
-  input.dispatchEvent(new Event("blur"));
+function blur(input: HTMLElement, value: string): void {
+  commitKitField(input, value);
 }
 
 describe("renderBgCtrlEditor — the list", () => {
@@ -333,19 +337,15 @@ describe("renderBgCtrlEditor — the fields", () => {
     const input = field(root, "bgctrl-param-x");
     blur(input, "abc");
 
-    const error = input.parentElement?.querySelector<HTMLElement>(
-      ".bgctrl-editor__field-error",
-    );
-    expect(error?.hidden).toBe(false);
-    expect(error?.textContent).toMatch(/number/i);
-    expect(input.getAttribute("aria-invalid")).toBe("true");
+    // The kit's field carries the message and marks itself invalid.
+    expect(input.getAttribute("error")).toMatch(/number/i);
     expect(stage.bgCtrlDefs?.[0]?.controllers?.[0]?.params).toEqual([
       { key: "x", value: "1" },
     ]);
     expect(history.canUndo).toBe(false);
 
     blur(input, "3");
-    expect(error?.hidden).toBe(true);
+    expect(input.hasAttribute("error")).toBe(false);
     expect(history.canUndo).toBe(true);
   });
 
@@ -364,10 +364,7 @@ describe("renderBgCtrlEditor — the fields", () => {
     const add = field(root, "bgctrl-param-add");
     blur(add, "1, 2, 3, 4");
 
-    expect(
-      add.parentElement?.querySelector(".bgctrl-editor__field-error")
-        ?.textContent,
-    ).toMatch(/at most 3/i);
+    expect(add.getAttribute("error")).toMatch(/at most 3/i);
   });
 
   it("edits time as one number or a list, and the row follows", () => {
@@ -393,8 +390,7 @@ describe("renderBgCtrlEditor — the fields", () => {
     ).not.toBeNull();
 
     const type = field(root, "bgctrl-type");
-    type.value = "remappal";
-    type.dispatchEvent(new Event("change"));
+    chooseKitOption(type, "remappal");
 
     expect(stage.bgCtrlDefs?.[0]?.controllers?.[1]?.type).toBe("remappal");
     expect(
@@ -446,10 +442,7 @@ describe("renderBgCtrlEditor — the fields", () => {
     expect(stage.bgCtrlDefs?.[0]).toMatchObject({ loopTime: 100 });
     const loop = field(root, "bgctrl-looptime");
     blur(loop, "-4");
-    expect(
-      loop.parentElement?.querySelector(".bgctrl-editor__field-error")
-        ?.textContent,
-    ).toMatch(/whole number/i);
+    expect(loop.getAttribute("error")).toMatch(/whole number/i);
   });
 
   it("sets position link and the controller id as the file's own params", () => {
@@ -458,8 +451,7 @@ describe("renderBgCtrlEditor — the fields", () => {
     selectRow(root, 0, 0);
 
     const link = field(root, "bgctrl-positionlink");
-    link.checked = true;
-    link.dispatchEvent(new Event("change"));
+    toggleKitField(link, true);
     blur(field(root, "bgctrl-param-sctrlid"), "4");
 
     expect(stage.bgCtrlDefs?.[0]?.controllers?.[0]?.params).toEqual([
@@ -484,7 +476,7 @@ describe("renderBgCtrlEditor — the elements a controller acts on", () => {
     selectRow(root, 0, 0);
 
     const labels = [...root.querySelectorAll(".bgctrl-editor__target")].map(
-      (row) => row.textContent,
+      (row) => row.getAttribute("label"),
     );
     expect(labels).toEqual([
       "sky (id 0)",
@@ -492,11 +484,8 @@ describe("renderBgCtrlEditor — the elements a controller acts on", () => {
       "floor (id 7)",
     ]);
 
-    const seven = root.querySelector<HTMLInputElement>(
-      'input[data-ctrl-id="7"]',
-    ) as HTMLInputElement;
-    seven.checked = true;
-    seven.dispatchEvent(new Event("change"));
+    const seven = root.querySelector('[data-ctrl-id="7"]') as HTMLElement;
+    toggleKitField(seven, true);
 
     expect(stage.bgCtrlDefs?.[0]?.controllers?.[0]?.ctrlIds).toEqual([7]);
     history.undo();
@@ -512,11 +501,15 @@ describe("renderBgCtrlEditor — the elements a controller acts on", () => {
     selectRow(root, 0);
 
     const labels = [...root.querySelectorAll(".bgctrl-editor__target")].map(
-      (row) => row.textContent,
+      (row) => row.getAttribute("label"),
     );
     expect(labels).toContain("no element (id 99)");
     expect(
-      root.querySelector<HTMLInputElement>('input[data-ctrl-id="99"]')?.checked,
+      (
+        root.querySelector('[data-ctrl-id="99"]') as {
+          checked?: boolean;
+        } | null
+      )?.checked,
     ).toBe(true);
   });
 
@@ -537,11 +530,8 @@ describe("renderBgCtrlEditor — the elements a controller acts on", () => {
     const { root, targets } = mount(stage);
     selectRow(root, 0, 0);
 
-    const seven = root.querySelector<HTMLInputElement>(
-      'input[data-ctrl-id="7"]',
-    ) as HTMLInputElement;
-    seven.checked = true;
-    seven.dispatchEvent(new Event("change"));
+    const seven = root.querySelector('[data-ctrl-id="7"]') as HTMLElement;
+    toggleKitField(seven, true);
 
     expect(targets.at(-1)).toEqual([3]);
   });
@@ -576,13 +566,11 @@ describe("renderBgCtrlEditor — the elements a controller acts on", () => {
     selectRow(root, 1);
 
     const labels = [...root.querySelectorAll(".bgctrl-editor__target")].map(
-      (row) => row.textContent,
+      (row) => row.getAttribute("label"),
     );
 
     expect(labels).toContain("leaf0, leaf1 and 5 more (id 2)");
-    const row = root
-      .querySelector<HTMLElement>('input[data-ctrl-id="2"]')
-      ?.closest("label");
+    const row = root.querySelector<HTMLElement>('[data-ctrl-id="2"]');
     expect(row?.title).toBe("leaf0, leaf1, leaf2, leaf3, leaf4, leaf5, leaf6");
   });
 });

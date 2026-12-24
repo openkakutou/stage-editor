@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-24
+
+### Changed
+
+- The other forms use the kit's fields too: type, layer, name and the batch sprite choice of the Element panel, the Stage tab (name, author, camera, zoom, boundaries), the 3D model fields and the BG controller form (type, time and parameters with the kit's own error and hint, position link and the ids a controller acts on as checkboxes). The X and Y of a pair are on one row. The Stage tab is folded in sections like the Element panel: identity, camera and zoom open, boundaries, shadow and reflection closed.
+- The message after a removed element's id stays in BG controllers now names the consequence: a BG element added later with that id is controlled by them again (what Ikemen GO does with a `ctrlID` that names nothing was read in its source: no error, no target; see decision 014).
+
+### Fixed
+
+- Delete, Undo and Redo no longer act on the document while the focus is in a number or text box of the kit (the page sees the keydown as coming from the field's host, which the guard did not know).
+- A 3D model assigned to a blank stage is drawn: the stage takes Ikemen GO's model defaults (scale 1, field of view 40, near 0.1, far 10000) when it has none of its own, undone with the assignment. It was scaled to nothing, so the baseline of "a model at its default placement" was a blank picture.
+- The unit test that opened ten stages in a row opens three (each opening builds the app again, about a second in jsdom with the kit's fields); the ten are opened in a real browser by the visual test.
+
 ## [0.20.0] - 2026-12-24
 
 ### Changed
@@ -204,7 +217,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The app now uses the shared OpenKakutou design system for its layout and visual style, and can load and save a stage file (background, camera, and layer data) through the underlying stage library — the on-screen file loading, editing, and save screens themselves come in later updates.
 
-[Unreleased]: https://github.com/openkakutou/stage-editor/compare/v0.20.0...HEAD
+[Unreleased]: https://github.com/openkakutou/stage-editor/compare/v0.21.0...HEAD
+[0.21.0]: https://github.com/openkakutou/stage-editor/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/openkakutou/stage-editor/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/openkakutou/stage-editor/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/openkakutou/stage-editor/compare/v0.17.0...v0.18.0

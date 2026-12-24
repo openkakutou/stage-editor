@@ -126,7 +126,7 @@
     "fieldsHeading": "Element",
     "batchHeading": "{{count}} elements selected",
     "selectHint": "Select an element in the list, or click it on the stage, to edit its fields. Select several to edit them together.",
-    "deletedControllersNote": "{{count}} BG controller entries still name the removed id {{ids}}; they now name no element.",
+    "deletedControllersNote": "{{count}} BG controller entries still name the removed id {{ids}}; they now name no element, and a BG element added later with this id is controlled by them again.",
     "idLabel": "ID",
     "controllersHeading": "Controllers",
     "sectionGeneral": "General",
