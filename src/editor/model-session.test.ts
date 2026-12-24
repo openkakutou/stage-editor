@@ -324,3 +324,28 @@ describe("createModelSession — the files", () => {
     expect(previews.controls[0]?.refresh).not.toHaveBeenCalled();
   });
 });
+
+describe("createModelSession — hidden and shown (backlog item 022)", () => {
+  it("tells the match's preview, and again after it was made again", () => {
+    const previews = fakePreviews();
+    const session = open(previews);
+
+    session.setVisible(false);
+    session.setModelBytes(new Uint8Array([7]));
+
+    expect(previews.controls[0]?.setVisible).toHaveBeenCalledWith(false);
+    expect(previews.controls[1]?.setVisible).toHaveBeenCalledWith(false);
+  });
+
+  it("hides the element itself under the free camera, and shows it again", () => {
+    const previews = fakePreviews();
+    const session = open(previews);
+    session.setMode("free");
+
+    session.setVisible(false);
+    expect(session.element.style.visibility).toBe("hidden");
+    session.setVisible(true);
+
+    expect(session.element.style.visibility).toBe("");
+  });
+});

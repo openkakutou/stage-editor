@@ -1,6 +1,9 @@
-// Copied from stage-viewer-web, src/viewer/layer-visibility.ts (v0.15.0; the viewer's HEAD adds MODEL_LAYER, a row for the model that this app does not have): .vibe/decisions/018.
+// Copied from stage-viewer-web, src/viewer/layer-visibility.ts (HEAD 940ab15), unchanged: .vibe/decisions/018.
 // Which layers the preview draws: every one, minus the ones hidden, or just
 // one shown alone. Pure: no DOM. Layers are told apart by their element index.
+
+/** The index the 3D model has among the layers: below every 2D element, which start at 0. */
+export const MODEL_LAYER = -1;
 
 export interface LayerVisibility {
   readonly hidden: ReadonlySet<number>;

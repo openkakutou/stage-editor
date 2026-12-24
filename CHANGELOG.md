@@ -9,10 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.18.0] - 2026-12-24
 
+### Changed
+
+- The version in the toolbar has a fixed width in the visual tests' screenshots, so that a release no longer moves what is beside it.
+- The app uses `@openkakutou/web-ui-kit` 0.27: empty-state messages, tabs chosen from code, the slider's own value text, the strip's arrows.
+
 ### Added
 
 - A 3D stage opens in the frame of a match, as in `stage-viewer-web`: the camera moves by drag and arrow keys inside the stage's bounds, the zoom follows the fighters' distance (a slider, for a stage that zooms), the overview is fixed, and the 2D layers are placed by the same camera. The same for 2D stages. The model is drawn the way Ikemen GO draws it (its textures, its animation, played with the stage's Play, Step and Reset). A "Free camera" button gives the orbit camera back, "Match camera" returns.
 - The Stage tab edits the camera's `zoomin`, `zoomout` and `tension`; an edit of them or of the bounds is seen at once in the frame, and a line with its name and value marks a bound on the stage while its field has the focus.
+- The controls under the stage are one row at 1440 px (two at 1024 px): Play, Step and Reset are icon buttons with names, then the tick, the view, the distance slider ("Close", "Far", pixels between) and the free camera.
+- The 3D model is a row of the layers list, as in the viewer: choose it to edit its fields on the right, hide it, show it alone. "Add 3D model" gives a stage with none its row. The 3D tab is gone, and the list says it is empty only when it has no element and no model.
+- Drag a selected element on the stage to move it (its start, in whole units, the parallax, the zoom, the localcoord and the scale of the stage taken into account, so it stays under the pointer); Escape cancels, one undo step. The arrow keys (Shift for 10) of the focused stage move the selection.
 - The deploy workflow runs the visual tests in the pinned Playwright container, as the other apps do, and publishes only when they pass.
 
 ## [0.17.0] - 2026-12-24

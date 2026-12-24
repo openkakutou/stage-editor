@@ -144,7 +144,7 @@ wuik-app-shell {
 .workspace {
   display: grid;
   /* The left column is wide enough for the five section names, French included, without scrolling their strip at 1440px. */
-  grid-template-columns: clamp(18rem, 30vw, 26rem) minmax(0, 1fr) 20rem;
+  grid-template-columns: clamp(18rem, 25vw, 22rem) minmax(0, 1fr) 18rem;
   gap: var(--wuik-space-3);
   height: 100%;
   min-height: 0;
@@ -966,33 +966,24 @@ wuik-tab-panel[data-section="keys"] {
   padding-block: var(--wuik-space-2);
   display: flex;
   flex-wrap: wrap;
-  align-content: center;
-  align-items: center;
+  align-items: flex-end;
   justify-content: center;
-  gap: var(--wuik-space-2) var(--wuik-space-3);
+  gap: var(--wuik-space-2);
   padding-inline: var(--wuik-space-2);
 }
 
-.stage-preview__camera-controls {
+.stage-preview__transport {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: center;
-  gap: var(--wuik-space-2) var(--wuik-space-3);
+  gap: var(--wuik-space-1);
 }
 
 .background-preview__view-mode {
-  min-width: 10rem;
+  min-width: 8rem;
 }
 
 .background-preview__distance {
-  display: flex;
-  flex: 1 1 14rem;
-  flex-direction: column;
-  gap: var(--wuik-space-1);
-  max-width: 24rem;
-  font-size: var(--wuik-font-size-sm);
-  color: var(--wuik-color-text-muted);
+  flex: 1 1 9rem;
+  max-width: 22rem;
 }
 
 .background-preview__distance[hidden] {

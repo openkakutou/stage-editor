@@ -170,6 +170,9 @@ export interface BGdef {
   /** What the module resolved for the ground (`zoffsetlink` applied), in stage units; read by `viewer/background-camera.ts`. */
   resolvedZOffset?: number;
   hires?: boolean;
+  /** Whether `xscale` and `yscale` were written: Ikemen GO doubles a written scale of a hires stage. */
+  xScaleWritten?: boolean;
+  yScaleWritten?: boolean;
   autoZoom?: boolean;
   zoomAnchorBottom?: boolean | null;
   overdrawLow?: number;
@@ -220,6 +223,8 @@ export interface BGElement {
   alpha?: [number, number] | null;
   /** `mask` as written; `null` when absent (stage v0.26+). */
   mask?: number | null;
+  /** `zoomdelta`: how much of the camera's zoom the layer follows, per axis; `null` when the file has none (1, 1). */
+  zoomDelta?: [number, number] | null;
 }
 
 /** The box the camera's own position is clamped to (`[Camera]` bounds). */

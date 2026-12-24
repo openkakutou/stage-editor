@@ -13,7 +13,14 @@ export default defineConfig({
     // baseline. Two runs of the whole suite in the pinned container differ by 0
     // pixels (item 019), so 0.02% (about 260 pixels at 1440 by 900) leaves room
     // for a font or driver update and still fails a panel moved by 4 pixels.
-    expect: { toHaveScreenshot: { maxDiffPixelRatio: 0.0002 } },
+    expect: {
+      toHaveScreenshot: {
+        maxDiffPixelRatio: 0.0002,
+        // The toolbar's version has a fixed width in a screenshot (a release
+        // must not move what is beside it).
+        stylePath: "./tests/visual/screenshot.css",
+      },
+    },
   }),
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {

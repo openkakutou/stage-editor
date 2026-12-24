@@ -696,7 +696,8 @@ describe("renderBgCtrlEditor — many groups: folded, and a filter", () => {
     expect(
       [...root.querySelectorAll<HTMLElement>(".bgctrl-editor__empty")].some(
         (note) =>
-          !note.hidden && /no controller matches/i.test(note.textContent ?? ""),
+          !note.hidden &&
+          /no controller matches/i.test(note.getAttribute("heading") ?? ""),
       ),
     ).toBe(true);
 

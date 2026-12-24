@@ -139,7 +139,7 @@ export function renderBgCtrlEditor(
   const list = document.createElement("div");
   list.className = "bgctrl-editor__list";
   list.setAttribute("role", "group");
-  const empty = document.createElement("p");
+  const empty = document.createElement("wuik-empty-state");
   empty.className = "bgctrl-editor__empty";
   const form = document.createElement("div");
   form.className = "bgctrl-editor__form";
@@ -247,9 +247,16 @@ export function renderBgCtrlEditor(
       list.append(header, body);
     });
     empty.hidden = groups.length > 0;
-    empty.textContent = t(
-      "bgctrl.empty",
-      "No controller yet: Add group, then Add controller, to make the stage move.",
+    empty.setAttribute(
+      "heading",
+      t("bgctrl.emptyHeading", "No controller yet"),
+    );
+    empty.setAttribute(
+      "description",
+      t(
+        "bgctrl.empty",
+        "Add a group, then a controller, to make the stage move.",
+      ),
     );
     applyFilterAndFolds();
   }
@@ -321,7 +328,7 @@ export function renderBgCtrlEditor(
     noMatch.hidden = needle === "" || shown > 0;
   }
 
-  const noMatch = document.createElement("p");
+  const noMatch = document.createElement("wuik-empty-state");
   noMatch.className = "bgctrl-editor__empty";
   noMatch.hidden = true;
   root.appendChild(noMatch);
@@ -358,7 +365,10 @@ export function renderBgCtrlEditor(
       "label",
       t("bgctrl.filterLabel", "Filter by element or type"),
     );
-    noMatch.textContent = t("bgctrl.filterNone", "No controller matches.");
+    noMatch.setAttribute(
+      "heading",
+      t("bgctrl.filterNone", "No controller matches."),
+    );
   }
 
   function choose(place: Selection): void {
@@ -379,8 +389,6 @@ export function renderBgCtrlEditor(
   // The kit's list navigation: one Tab stop, the arrows, Home, End and typing
   // to find, closed and filtered rows skipped.
   const detachNavigation = attachListNavigation(list, {
-    preferredRow: () =>
-      rows.find((row) => sameSelection(selection, row.place))?.element ?? null,
     onChoose: (chosen) => {
       const place = chosen[0] ? placeOf(chosen[0]) : null;
       if (place) choose(place);

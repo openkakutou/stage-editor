@@ -1,7 +1,10 @@
 import "@openkakutou/web-ui-kit";
 import { describe, expect, it, vi } from "vitest";
 import { initAppI18n } from "../i18n/i18n.ts";
-import { INITIAL_VISIBILITY } from "../viewer/layer-visibility.ts";
+import {
+  INITIAL_VISIBILITY,
+  type LayerVisibility,
+} from "../viewer/layer-visibility.ts";
 import type { BGElement } from "../wasm/types.ts";
 import { renderLayerPanel } from "./layer-panel.ts";
 
@@ -171,20 +174,25 @@ describe("renderLayerPanel, selecting with the pointer", () => {
 });
 
 describe("renderLayerPanel, the keyboard", () => {
-  it("is one tab stop: only the row the keyboard is on, else the first selected, else the first", () => {
+  it("is one tab stop: only the row the keyboard is on, else the first selected, else the first", async () => {
     const first = setup();
     expect(first.rows.map((row) => first.inner(row).tabIndex)).toEqual([
       0, -1, -1, -1, -1,
     ]);
 
-    const second = setup([3]);
+    const second = setup();
+    second.handle.setSelection([3]);
+    // The kit moves the tab stop to a row marked selected once the list has settled.
+    await Promise.resolve();
     expect(second.rows.map((row) => second.inner(row).tabIndex)).toEqual([
       -1, -1, -1, 0, -1,
     ]);
   });
 
-  it("moves the selection with the arrow keys, Home and End, and stops at the ends", () => {
-    const { key, lastSelection } = setup([1]);
+  it("moves the selection with the arrow keys, Home and End, and stops at the ends", async () => {
+    const { key, lastSelection, handle } = setup();
+    handle.setSelection([1]);
+    await Promise.resolve();
 
     key("ArrowDown");
     expect(lastSelection()).toEqual([2]);
@@ -310,5 +318,161 @@ describe("renderLayerPanel, a list edited in place", () => {
     elements.push(element("New"));
     handle.setVisibility(INITIAL_VISIBILITY);
     expect(root.querySelectorAll("wuik-list-row")).toHaveLength(4);
+  });
+});
+
+describe("renderLayerPanel — the 3D model is a row (backlog item 022)", () => {
+  function mountWithModel(
+    label: string | null,
+    overrides: { selection?: number[]; visibility?: LayerVisibility } = {},
+  ) {
+    const root = document.createElement("div");
+    document.body.append(root);
+    const calls = {
+      onSelectionChange: vi.fn(),
+      onToggleHidden: vi.fn(),
+      onToggleAlone: vi.fn(),
+      onAdd: vi.fn(),
+      onRemove: vi.fn(),
+      onAddModel: vi.fn(),
+    };
+    const handle = renderLayerPanel(root, {
+      elements: NAMES.map((name) => element(name)),
+      selection: overrides.selection ?? [],
+      visibility: overrides.visibility ?? INITIAL_VISIBILITY,
+      model: label === null ? null : { label },
+      ...calls,
+    });
+    const modelRow = () =>
+      root.querySelector<HTMLElement>("wuik-list-row[data-model-row]");
+    const elementRows = () => [
+      ...root.querySelectorAll<HTMLElement>(
+        "wuik-list-row[data-element-index]",
+      ),
+    ];
+    const action = (name: string) =>
+      root.querySelector<HTMLElement>(`[data-action="${name}"]`);
+    const click = (row: HTMLElement | null, init: MouseEventInit = {}) =>
+      row?.dispatchEvent(
+        new MouseEvent("click", { bubbles: true, composed: true, ...init }),
+      );
+    const last = (): number[] => calls.onSelectionChange.mock.calls.at(-1)?.[0];
+    return { root, handle, calls, modelRow, elementRows, action, click, last };
+  }
+
+  it("puts the model first, named after its file, above every element", () => {
+    const { root, modelRow } = mountWithModel("cvs2london.glb");
+
+    const rows = [...root.querySelectorAll("wuik-list-row")];
+    expect(rows[0]).toBe(modelRow());
+    expect(modelRow()?.textContent).toBe("3D model · cvs2london.glb");
+    expect(rows).toHaveLength(NAMES.length + 1);
+  });
+
+  it("chooses the model alone on a click, whatever else was chosen, and an element takes the choice back", () => {
+    const { elementRows, modelRow, click, last } = mountWithModel("a.glb", {
+      selection: [1, 2],
+    });
+
+    click(modelRow(), { ctrlKey: true });
+    expect(last()).toEqual([-1]);
+    expect(modelRow()?.hasAttribute("selected")).toBe(true);
+
+    click(elementRows()[3] ?? null);
+    expect(last()).toEqual([3]);
+    expect(modelRow()?.hasAttribute("selected")).toBe(false);
+  });
+
+  it("leaves the model out of a range of elements", () => {
+    const { elementRows, click, last } = mountWithModel("a.glb");
+
+    click(elementRows()[1] ?? null);
+    click(elementRows()[3] ?? null, { shiftKey: true });
+
+    expect(last()).toEqual([1, 2, 3]);
+  });
+
+  it("hides, shows alone and cannot remove the model, as it does an element", () => {
+    const { modelRow, click, action, calls } = mountWithModel("a.glb");
+    click(modelRow());
+
+    action("layer-hide")?.click();
+    action("layer-alone")?.click();
+
+    expect(calls.onToggleHidden).toHaveBeenCalledWith([-1]);
+    expect(calls.onToggleAlone).toHaveBeenCalledWith(-1);
+    expect(action("remove-elements")?.hasAttribute("disabled")).toBe(true);
+  });
+
+  it("marks a hidden model, and the button then says Show", () => {
+    const { modelRow, action, click } = mountWithModel("a.glb", {
+      visibility: { hidden: new Set([-1]), alone: null },
+    });
+    click(modelRow());
+
+    expect(modelRow()?.textContent).toBe("3D model · a.glb · hidden");
+    expect(action("layer-hide")?.textContent).toBe("Show");
+  });
+
+  it("is reached by the arrow keys from the first element", () => {
+    const { elementRows, modelRow, last } = mountWithModel("a.glb", {
+      selection: [0],
+    });
+    const stop = elementRows()[0]?.shadowRoot?.querySelector("button");
+
+    stop?.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "ArrowUp",
+        bubbles: true,
+        composed: true,
+      }),
+    );
+
+    expect(last()).toEqual([-1]);
+    expect(modelRow()?.hasAttribute("selected")).toBe(true);
+  });
+
+  it("offers Add 3D model for a stage with none, and not for one that has a model", () => {
+    const none = mountWithModel(null);
+    expect(none.modelRow()).toBeNull();
+    expect(none.action("add-model")?.hidden).toBe(false);
+    none.action("add-model")?.click();
+    expect(none.calls.onAddModel).toHaveBeenCalledTimes(1);
+
+    const some = mountWithModel("a.glb");
+    expect(some.action("add-model")?.hidden).toBe(true);
+  });
+
+  it("says the list is empty only when there is no element and no model", () => {
+    const root = document.createElement("div");
+    const handle = renderLayerPanel(root, {
+      elements: [],
+      selection: [],
+      visibility: INITIAL_VISIBILITY,
+      model: { label: "a.glb" },
+      onSelectionChange: vi.fn(),
+      onToggleHidden: vi.fn(),
+      onToggleAlone: vi.fn(),
+      onAdd: vi.fn(),
+      onRemove: vi.fn(),
+    });
+    const empty = () => root.querySelector<HTMLElement>(".layer-panel__empty");
+
+    expect(empty()?.hidden).toBe(true);
+    handle.setModel(null);
+    expect(empty()?.hidden).toBe(false);
+  });
+
+  it("follows a model given or taken away, and shows a row for the model being chosen before it has a file", () => {
+    const { handle, modelRow } = mountWithModel(null);
+
+    handle.setSelection([-1]);
+    expect(modelRow()?.textContent).toBe("3D model · none yet");
+
+    handle.setModel("b.glb");
+    expect(modelRow()?.textContent).toBe("3D model · b.glb");
+    handle.setSelection([]);
+    handle.setModel(null);
+    expect(modelRow()).toBeNull();
   });
 });

@@ -1,0 +1,11 @@
+# 019 — The model is a layer row, the controls are one row, elements are dragged on the stage
+
+Status: accepted (backlog item 022).
+
+## Decisions
+
+- **The 3D model is a row of the layers list** (first row, virtual layer `MODEL_LAYER` = -1 of `layer-visibility.ts`, as in `stage-viewer-web`). It can be chosen (alone: never in a range with elements), hidden, shown alone; Remove is off for it. Its fields (the former 3D tab) are in the right column when its row is chosen, in place of an element's. The 3D tab is removed. A stage with no model offers "Add 3D model", which chooses a row of the model "none yet" whose fields hold the drop zone for the file. The list's empty message shows only with no element and no model.
+- **Controls under the stage are one flex row** (wraps to two when narrow): Play, Step, Reset as icon buttons (names in `aria-label`/`title`), tick, view, distance slider (value text from the kit's `formatValue`), free camera. The right column is 18rem so the stage gets the width.
+- **Dragging a selected element moves its `start`.** A press inside the box of a selected element drags the selection (capture phase on the stage, so the camera does not see it); a press elsewhere still moves the camera. Threshold 4 px, whole units rounded half away from zero measured from the press, live preview, one undo step on release, Escape or pointer cancel puts the values back and records nothing, the click that ends a drag is swallowed. Arrow keys (Shift = 10) of the focused stage move the selected elements by one step each; with nothing selected they move the camera. Under the free camera, no drag.
+- **Units per pixel** (`stage-drag.ts`): view pixels per unit of `start` = `artScale(0.5 if hires) x zoomX x (320 / localcoord width) x stage scale`, with `zoomX = zoom + (1 - zoom)(1 - zoomdelta)`; `delta` (parallax) scales the camera's term only, tiling and controllers add to `start`, so none changes it. Checked against the real stage module in `stage-drag-real.test.ts` (plain, parallax, zoom, 640 localcoord, zoomdelta, hires, scale, tile, controller).
+- **Screenshots**: the toolbar's version has a fixed width through `stylePath` (`tests/visual/screenshot.css`), so a release's version text moves nothing.

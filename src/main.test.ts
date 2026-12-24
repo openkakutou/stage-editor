@@ -995,7 +995,7 @@ describe("renderApp — the 3D model in the middle (backlog item 019)", () => {
     return files;
   }
 
-  it("draws the model of a loaded 3D stage in the middle, and the 3D tab holds the fields only", async () => {
+  it("draws the model of a loaded 3D stage in the middle, and its row holds the fields", async () => {
     resetWasmBridgeForTests();
     resetStageDocumentForTests();
     resetCommandStackForTests();
@@ -1020,7 +1020,7 @@ describe("renderApp — the 3D model in the middle (backlog item 019)", () => {
     expect(root.querySelector('[data-field="model.offsetX"]')).not.toBeNull();
   });
 
-  it("asks for the model file in the 3D tab when the folder did not have it", async () => {
+  it("asks for the model file in the model row when the folder did not have it", async () => {
     resetWasmBridgeForTests();
     resetStageDocumentForTests();
     resetCommandStackForTests();
@@ -1034,7 +1034,7 @@ describe("renderApp — the 3D model in the middle (backlog item 019)", () => {
     await selectFolder(root, londonFolder("a", false));
 
     expect(root.querySelector(".stage-preview__empty")?.textContent).toMatch(
-      /select it in the 3D section/i,
+      /3D model row/i,
     );
     expect(renderers).toHaveLength(0);
   });
@@ -1239,5 +1239,203 @@ describe("renderApp — the BG controllers (backlog item 014)", () => {
     expect(
       root.querySelector<HTMLInputElement>('[data-field="bgctrl-type"]')?.value,
     ).toBe("posadd");
+  });
+});
+
+describe("renderApp — the 3D model among the layers (backlog item 022)", () => {
+  const cvs2londonDef = readFileSync(
+    path.resolve(
+      import.meta.dirname,
+      "wasm",
+      "testdata",
+      "real-stages",
+      "cvs2london.def",
+    ),
+    "utf-8",
+  );
+
+  function londonFiles(): File[] {
+    return [
+      withRelativePath(
+        new File([cvs2londonDef], "cvs2london.def"),
+        "a/cvs2london.def",
+      ),
+      withRelativePath(new File(["sff"], "cvs2london.sff"), "a/cvs2london.sff"),
+      withRelativePath(new File(["glb"], "cvs2london.glb"), "a/cvs2london.glb"),
+    ];
+  }
+
+  const previewOptions = {
+    createRenderer: (canvas: HTMLCanvasElement) =>
+      ({
+        setSize: vi.fn(),
+        setPixelRatio: vi.fn(),
+        setClearColor: vi.fn(),
+        render: vi.fn(),
+        clear: vi.fn(),
+        dispose: vi.fn(),
+        forceContextLoss: vi.fn(),
+        domElement: canvas,
+        // biome-ignore lint/suspicious/noExplicitAny: minimal test double, not the real class
+      }) as any,
+    loadGLTF: async () => ({
+      scene: {
+        position: { set: vi.fn() },
+        scale: { set: vi.fn() },
+      } as unknown as LoadedModel["scene"],
+    }),
+  };
+
+  async function openLondon(): Promise<HTMLElement> {
+    resetWasmBridgeForTests();
+    resetStageDocumentForTests();
+    resetCommandStackForTests();
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+    renderApp(root, "0.1.0", {
+      bridgeOptions: testBridgeOptions,
+      modelPreviewOptions: previewOptions,
+    });
+    await selectFolder(root, londonFiles());
+    return root;
+  }
+
+  const modelRow = (root: HTMLElement) =>
+    root.querySelector<HTMLElement>("wuik-list-row[data-model-row]");
+
+  it("lists the model as the first layer of a 3D stage, which is not an empty list, and has no 3D tab any more", async () => {
+    const root = await openLondon();
+
+    expect(modelRow(root)?.textContent).toBe("3D model · cvs2london.glb");
+    expect(root.querySelector<HTMLElement>(".layer-panel__empty")?.hidden).toBe(
+      true,
+    );
+    const tabs = [...root.querySelectorAll("wuik-tab-panel")].map((panel) =>
+      panel.getAttribute("label"),
+    );
+    expect(tabs).toEqual(["Layers", "Controllers", "Stage", "Keys"]);
+  });
+
+  it("shows the model's fields on the right, in place of an element's, when its row is chosen", async () => {
+    const root = await openLondon();
+
+    modelRow(root)?.click();
+    expect(modelRow(root)?.hasAttribute("selected")).toBe(true);
+    expect(
+      root.querySelector<HTMLElement>(".model-editor")?.parentElement?.hidden,
+    ).toBe(false);
+    expect(
+      root.querySelector<HTMLElement>(".elements-editor")?.parentElement
+        ?.hidden,
+    ).toBe(true);
+    expect(root.querySelector('[data-field="bgDef.near"]')).not.toBeNull();
+  });
+
+  it("hides the model with its row, and the row says so", async () => {
+    const root = await openLondon();
+    modelRow(root)?.click();
+
+    root.querySelector<HTMLElement>('[data-action="layer-hide"]')?.click();
+
+    expect(modelRow(root)?.textContent).toBe(
+      "3D model · cvs2london.glb · hidden",
+    );
+  });
+
+  it("offers Add 3D model for a stage with none: the model's fields open, and a model assigned there makes the row", async () => {
+    resetStageDocumentForTests();
+    resetCommandStackForTests();
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+    renderApp(root, "0.1.0", { modelPreviewOptions: previewOptions });
+    root.querySelector<HTMLElement>('[data-action="new-stage-blank"]')?.click();
+    expect(modelRow(root)).toBeNull();
+
+    root.querySelector<HTMLElement>('[data-action="add-model"]')?.click();
+
+    expect(modelRow(root)?.textContent).toBe("3D model · none yet");
+    const drop = root.querySelector(
+      ".model-editor__model .model-editor__drop-zone",
+    );
+    drop?.dispatchEvent(
+      new CustomEvent("wuik-files-selected", {
+        detail: { files: [new File(["x"], "city.glb")] },
+      }),
+    );
+    await vi.waitFor(() => {
+      expect(modelRow(root)?.textContent).toBe("3D model · city.glb");
+    });
+  });
+});
+
+async function openSubwayForMove(): Promise<HTMLElement> {
+  const def = readFileSync(
+    path.resolve(
+      import.meta.dirname,
+      "wasm",
+      "testdata",
+      "real-stages",
+      "dengeki-subway.def",
+    ),
+    "utf-8",
+  );
+  resetWasmBridgeForTests();
+  resetStageDocumentForTests();
+  resetCommandStackForTests();
+  const root = document.createElement("div");
+  document.body.appendChild(root);
+  renderApp(root, "0.1.0", { bridgeOptions: testBridgeOptions });
+  await selectFolder(root, [
+    withRelativePath(
+      new File([def], "dengeki-subway.def"),
+      "a/dengeki-subway.def",
+    ),
+    withRelativePath(
+      new File(["sff"], "Dengeki_Subway.sff"),
+      "a/Dengeki_Subway.sff",
+    ),
+  ]);
+  return root;
+}
+
+describe("renderApp — moving the selected elements on the stage (backlog item 022)", () => {
+  async function openSubwaySelectingFirst() {
+    const root = await openSubwayForMove();
+    const row = root.querySelector<HTMLElement>(
+      "wuik-list-row[data-element-index]",
+    );
+    row?.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, composed: true }),
+    );
+    const stack = root.querySelector<HTMLElement>(".stage-preview__stack");
+    if (!stack) throw new Error("no stage");
+    return { root, stack };
+  }
+
+  const first = () => getStageDocument()?.stage.elements?.[0];
+
+  it("moves the selected element by 1 unit with an arrow key and by 10 with Shift, each one undo step, and undo puts it back", async () => {
+    const { root, stack } = await openSubwaySelectingFirst();
+    const startX = first()?.startX ?? 0;
+    const startY = first()?.startY ?? 0;
+
+    stack.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
+    );
+    stack.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "ArrowDown",
+        shiftKey: true,
+        bubbles: true,
+      }),
+    );
+
+    expect(first()?.startX).toBe(startX + 1);
+    expect(first()?.startY).toBe(startY + 10);
+    undoButton(root).click();
+    expect(first()?.startY).toBe(startY);
+    expect(first()?.startX).toBe(startX + 1);
+    undoButton(root).click();
+    expect(first()?.startX).toBe(startX);
   });
 });

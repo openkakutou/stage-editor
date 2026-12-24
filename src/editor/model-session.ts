@@ -54,6 +54,8 @@ export interface ModelSession {
   setMode(mode: CameraMode): void;
   /** The camera of the stage drawing, which the match's frame follows: where it looks from, in view pixels. */
   setCamera(camera: BGCamera): void;
+  /** Shows the model or hides it (its row of the layers list): a hidden model is not drawn, its animations go on. */
+  setVisible(visible: boolean): void;
   /** Plays the model's animations, or stops them (the match's frame only). */
   setPlaying(playing: boolean): void;
   /** One 1/60 s step of the animations. */
@@ -91,6 +93,7 @@ export function createModelSession(
   let control: ModelPreviewControl | undefined;
   let lastCamera: BGCamera | null = null;
   let playing = false;
+  let visible = true;
   let disposed = false;
 
   function releaseFree(): void {
@@ -139,6 +142,7 @@ export function createModelSession(
       );
       if (lastCamera !== null) control?.setCamera(lastCamera);
       if (playing) control?.setPlaying(true);
+      if (!visible) control?.setVisible(false);
       return;
     }
     releaseMatch();
@@ -172,6 +176,12 @@ export function createModelSession(
       lastCamera = camera;
       if (disposed) return;
       control?.setCamera(camera);
+    },
+    setVisible(next) {
+      visible = next;
+      if (disposed) return;
+      control?.setVisible(next);
+      element.style.visibility = next ? "" : "hidden";
     },
     setPlaying(next) {
       playing = next;

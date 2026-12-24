@@ -196,10 +196,10 @@
   },
   "stagePreview": {
     "empty": "Aucun élément de décor pour l'instant. Ajoutez-en un pour voir le stage ici.",
-    "model": "Ce stage est un modèle 3D, et son fichier n'était pas dans le dossier. Sélectionnez-le dans la section 3D pour le voir ici.",
+    "model": "Ce stage est un modèle 3D, et son fichier n'était pas dans le dossier. Choisissez son fichier dans la ligne du modèle 3D pour le voir ici.",
     "label": "Le stage comme un match le montre. Cliquez un élément pour le sélectionner.",
     "nothing": "Rien à dessiner pour l'instant : donnez un sprite à un élément, ou affichez une couche masquée.",
-    "openModel": "Ouvrir la section 3D",
+    "openModel": "Ouvrir le modèle 3D",
     "tick": "Tick {{tick}}",
     "freeCamera": "Caméra libre",
     "matchCamera": "Caméra du match",
@@ -228,7 +228,6 @@
   "workspace": {
     "layers": "Couches",
     "stage": "Stage",
-    "model": "3D",
     "keys": "Touches",
     "controllers": "Contrôleurs"
   },
@@ -239,9 +238,13 @@
     "show": "Afficher",
     "hide": "Masquer",
     "showAlone": "Afficher seule",
-    "empty": "Aucune couche pour l'instant : utilisez Ajouter pour créer le premier élément.",
+    "empty": "Utilisez Ajouter pour créer le premier élément.",
     "add": "Ajouter",
-    "remove": "Retirer"
+    "remove": "Retirer",
+    "emptyHeading": "Aucune couche pour l'instant",
+    "modelRow": "Modèle 3D · {{name}}",
+    "modelNone": "aucun pour l'instant",
+    "addModel": "Ajouter un modèle 3D"
   },
   "background": {
     "play": "Lecture",
@@ -253,14 +256,15 @@
     "viewModeGameWindow": "Fenêtre de jeu",
     "stageLabel": "Stage : faites-le glisser ou utilisez les flèches pour déplacer la caméra",
     "distanceLabel": "Distance entre les combattants",
-    "distanceClose": "Proches",
-    "distanceFar": "Éloignés"
+    "distanceCloseValue": "Proches, {{pixels}} px",
+    "distanceFarValue": "Éloignés, {{pixels}} px",
+    "distanceValue": "{{pixels}} px"
   },
   "bgctrl": {
     "groupNumber": "Groupe {{n}}",
     "groupRow": "{{name}} · {{count}} contrôleurs",
     "controllerRow": "{{type}} · temps {{time}}",
-    "empty": "Aucun contrôleur pour l'instant : Ajouter un groupe, puis Ajouter un contrôleur, pour animer le stage.",
+    "empty": "Ajoutez un groupe, puis un contrôleur, pour animer le stage.",
     "addGroup": "Ajouter un groupe",
     "addController": "Ajouter un contrôleur",
     "duplicate": "Dupliquer",
@@ -343,6 +347,7 @@
       "veladd": "Accélérer {{who}}"
     },
     "filterLabel": "Filtrer par élément ou par type",
-    "filterNone": "Aucun contrôleur ne correspond."
+    "filterNone": "Aucun contrôleur ne correspond.",
+    "emptyHeading": "Aucun contrôleur pour l'instant"
   }
 }

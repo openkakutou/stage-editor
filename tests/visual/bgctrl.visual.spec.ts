@@ -240,8 +240,8 @@ test("the form is in the right column, with the stage in sight while a value is 
 });
 
 for (const [locale, names] of [
-  ["en-US", ["Layers", "Controllers", "Stage", "3D", "Keys"]],
-  ["fr-FR", ["Couches", "Contrôleurs", "Stage", "3D", "Touches"]],
+  ["en-US", ["Layers", "Controllers", "Stage", "Keys"]],
+  ["fr-FR", ["Couches", "Contrôleurs", "Stage", "Touches"]],
 ] as const) {
   test(`every section is reachable without a sideways scroll at 1440 px in ${locale}`, async ({
     browser,
@@ -275,7 +275,7 @@ test("a stage with no model says how to get the 3D fields, and offers them once 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   await page.locator('[data-action="new-stage-blank"]').click();
-  await page.getByRole("tab", { name: "3D" }).click();
+  await page.locator('[data-action="add-model"]').click();
 
   await expect(page.locator(".model-editor__needs-model")).toBeVisible();
   await expect(page.locator('[data-field="bgDef.near"]')).toHaveCount(0);

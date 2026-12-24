@@ -196,10 +196,10 @@
   },
   "stagePreview": {
     "empty": "No BG element yet. Add one to see the stage here.",
-    "model": "This stage is a 3D model, and its file was not in the folder. Select it in the 3D section to see it here.",
+    "model": "This stage is a 3D model, and its file was not in the folder. Choose its file in the 3D model row to see it here.",
     "label": "The stage as a match shows it. Click an element to select it.",
     "nothing": "Nothing to draw yet: give an element a sprite, or show a hidden layer.",
-    "openModel": "Open the 3D section",
+    "openModel": "Open the 3D model",
     "tick": "Tick {{tick}}",
     "freeCamera": "Free camera",
     "matchCamera": "Match camera",
@@ -228,7 +228,6 @@
   "workspace": {
     "layers": "Layers",
     "stage": "Stage",
-    "model": "3D",
     "keys": "Keys",
     "controllers": "Controllers"
   },
@@ -239,9 +238,13 @@
     "show": "Show",
     "hide": "Hide",
     "showAlone": "Show alone",
-    "empty": "No layer yet: use Add to create the first BG element.",
+    "empty": "Use Add to create the first BG element.",
     "add": "Add",
-    "remove": "Remove"
+    "remove": "Remove",
+    "emptyHeading": "No layer yet",
+    "modelRow": "3D model · {{name}}",
+    "modelNone": "none yet",
+    "addModel": "Add 3D model"
   },
   "background": {
     "play": "Play",
@@ -253,14 +256,15 @@
     "viewModeGameWindow": "Game window",
     "stageLabel": "Stage: drag it or use the arrow keys to move the camera",
     "distanceLabel": "Fighters' distance",
-    "distanceClose": "Close",
-    "distanceFar": "Far"
+    "distanceCloseValue": "Close, {{pixels}} px",
+    "distanceFarValue": "Far, {{pixels}} px",
+    "distanceValue": "{{pixels}} px"
   },
   "bgctrl": {
     "groupNumber": "Group {{n}}",
     "groupRow": "{{name}} · {{count}} controllers",
     "controllerRow": "{{type}} · time {{time}}",
-    "empty": "No controller yet: Add group, then Add controller, to make the stage move.",
+    "empty": "Add a group, then a controller, to make the stage move.",
     "addGroup": "Add group",
     "addController": "Add controller",
     "duplicate": "Duplicate",
@@ -343,6 +347,7 @@
       "veladd": "Speed up {{who}}"
     },
     "filterLabel": "Filter by element or type",
-    "filterNone": "No controller matches."
+    "filterNone": "No controller matches.",
+    "emptyHeading": "No controller yet"
   }
 }

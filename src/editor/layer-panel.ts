@@ -11,6 +11,7 @@ import { attachListNavigation } from "@openkakutou/web-ui-kit";
 import { onLocaleChange, t } from "../i18n/i18n.ts";
 import {
   type LayerVisibility,
+  MODEL_LAYER,
   isLayerVisible,
 } from "../viewer/layer-visibility.ts";
 import type { BGElement } from "../wasm/types.ts";
@@ -27,11 +28,18 @@ export interface LayerPanelOptions {
   onToggleAlone: (index: number) => void;
   onAdd: () => void;
   onRemove: () => void;
+  /** The stage's 3D model, shown as the first row, or `null` when it has none. */
+  model?: { label: string } | null;
+  /** "Add 3D model": the user wants to give a stage with no model one. */
+  onAddModel?: () => void;
 }
 
 export interface LayerPanelHandle {
   /** Rebuilds the rows for a changed list of elements (added, removed, renamed). */
   setElements(elements: readonly BGElement[]): void;
+  /** The model row's file name, or `null` for a stage with none (its row then shows only while chosen). */
+  setModel(label: string | null): void;
+  /** Indices of the chosen rows; the model is `MODEL_LAYER` (-1), alone. */
   setSelection(indices: readonly number[]): void;
   setVisibility(visibility: LayerVisibility): void;
   dispose(): void;
@@ -43,6 +51,13 @@ function rowText(element: BGElement, off: boolean): string {
     name,
     type: element.type,
   });
+  if (!off) return summary;
+  return `${summary} · ${t("layers.hiddenMark", "hidden")}`;
+}
+
+function modelRowText(label: string | null, off: boolean): string {
+  const name = label ?? t("layers.modelNone", "none yet");
+  const summary = t("layers.modelRow", "3D model · {{name}}", { name });
   if (!off) return summary;
   return `${summary} · ${t("layers.hiddenMark", "hidden")}`;
 }
@@ -80,23 +95,42 @@ export function renderLayerPanel(
   const remove = actionButton("remove-elements", "secondary");
   const hide = actionButton("layer-hide", "secondary");
   const alone = actionButton("layer-alone", "secondary");
-  actions.append(add, remove, hide, alone);
+  const addModel = actionButton("add-model", "secondary");
+  actions.append(add, addModel, remove, hide, alone);
 
   const list = document.createElement("div");
   list.className = "layer-panel__list";
   list.setAttribute("role", "group");
   list.setAttribute("aria-multiselectable", "true");
-  const empty = document.createElement("p");
+  const empty = document.createElement("wuik-empty-state");
   empty.className = "layer-panel__empty";
   root.append(actions, list, empty);
 
   let rows: HTMLElement[] = [];
+  let modelLabel: string | null = options.model?.label ?? null;
+  let modelRow: HTMLElement | null = null;
+
+  /** The model's row is shown while the stage has a model, or while it is the chosen row (to give it one). */
+  function modelShown(): boolean {
+    return modelLabel !== null || selected.has(MODEL_LAYER);
+  }
+
+  function rowOf(index: number): HTMLElement | undefined {
+    if (index === MODEL_LAYER) return modelRow ?? undefined;
+    return rows[index];
+  }
 
   function sorted(): number[] {
     return [...selected].sort((a, b) => a - b);
   }
 
   function paintRows(): void {
+    if (modelRow) {
+      const off = !isLayerVisible(visibility, MODEL_LAYER);
+      modelRow.textContent = modelRowText(modelLabel, off);
+      modelRow.toggleAttribute("selected", selected.has(MODEL_LAYER));
+      modelRow.classList.toggle("layer-panel__row--off", off);
+    }
     rows.forEach((row, index) => {
       const element = elements[index] as BGElement;
       const off = !isLayerVisible(visibility, index);
@@ -118,22 +152,28 @@ export function renderLayerPanel(
       ? t("layers.show", "Show")
       : t("layers.hide", "Hide");
     alone.textContent = t("layers.showAlone", "Show alone");
-    remove.toggleAttribute("disabled", none);
+    remove.toggleAttribute("disabled", none || indices.includes(MODEL_LAYER));
+    addModel.textContent = t("layers.addModel", "Add 3D model");
+    addModel.hidden = modelLabel !== null;
     hide.toggleAttribute("disabled", none);
     alone.toggleAttribute("disabled", indices.length !== 1);
     hide.setAttribute("aria-pressed", String(hiddenByUser));
     alone.setAttribute("aria-pressed", String(isAlone));
-    empty.hidden = elements.length > 0;
-    empty.textContent = t(
-      "layers.empty",
-      "No layer yet: use Add to create the first BG element.",
+    empty.hidden = elements.length > 0 || modelShown();
+    empty.setAttribute("heading", t("layers.emptyHeading", "No layer yet"));
+    empty.setAttribute(
+      "description",
+      t("layers.empty", "Use Add to create the first BG element."),
     );
   }
 
   function paint(): void {
     // The list of elements is edited in place by the editors: when its length
     // no longer matches the rows, the rows are built again first.
-    if (rows.length !== elements.length) {
+    if (
+      rows.length !== elements.length ||
+      (modelRow !== null) !== modelShown()
+    ) {
       buildRows();
       return;
     }
@@ -142,7 +182,7 @@ export function renderLayerPanel(
   }
 
   function focusRow(index: number): void {
-    const row = rows[index];
+    const row = rowOf(index);
     const button = row ? innerButton(row) : null;
     button?.focus();
   }
@@ -150,7 +190,9 @@ export function renderLayerPanel(
   function range(from: number, to: number): Set<number> {
     const [start, end] = from < to ? [from, to] : [to, from];
     const indices = new Set<number>();
-    for (let index = start; index <= end; index += 1) indices.add(index);
+    for (let index = Math.max(start, 0); index <= end; index += 1) {
+      indices.add(index);
+    }
     return indices;
   }
 
@@ -164,12 +206,19 @@ export function renderLayerPanel(
   }
 
   function click(index: number, event: MouseEvent): void {
+    // The model is chosen alone, whatever keys are held.
+    if (index === MODEL_LAYER) {
+      anchor = index;
+      choose(new Set([MODEL_LAYER]), index);
+      return;
+    }
     if (event.shiftKey && anchor !== null) {
       choose(range(anchor, index), index);
       return;
     }
     if (event.ctrlKey || event.metaKey) {
       const next = new Set(selected);
+      next.delete(MODEL_LAYER);
       if (next.has(index)) next.delete(index);
       else next.add(index);
       anchor = index;
@@ -182,6 +231,14 @@ export function renderLayerPanel(
 
   function buildRows(): void {
     list.replaceChildren();
+    modelRow = null;
+    if (modelShown()) {
+      const row = document.createElement("wuik-list-row");
+      row.dataset.modelRow = "";
+      row.addEventListener("click", (event) => click(MODEL_LAYER, event));
+      list.appendChild(row);
+      modelRow = row;
+    }
     rows = elements.map((_, index) => {
       const row = document.createElement("wuik-list-row");
       row.dataset.elementIndex = String(index);
@@ -204,20 +261,26 @@ export function renderLayerPanel(
       options.onToggleAlone(only);
   });
 
+  addModel.addEventListener("click", () => options.onAddModel?.());
+
   buildRows();
 
   // The kit's list navigation: one Tab stop, the arrows, Home and End (Shift
   // extends the range, Ctrl or Cmd+A chooses all) and typing to find a layer.
   const detachNavigation = attachListNavigation(list, {
-    preferredRow: () => rows[cursor ?? sorted()[0] ?? 0] ?? null,
     onChoose: (chosen) => {
       const indices = chosen
-        .map((row) => rows.indexOf(row))
-        .filter((index) => index !== -1);
-      const last = indices[indices.length - 1];
+        .map((row) => (row === modelRow ? MODEL_LAYER : rows.indexOf(row)))
+        .filter((index) => index !== -1 || modelRow !== null);
+      // The model is chosen alone: in a range of rows it is left out.
+      const only =
+        indices.length === 1
+          ? indices
+          : indices.filter((index) => index !== MODEL_LAYER);
+      const last = only[only.length - 1];
       if (last === undefined) return;
-      if (indices.length === 1) anchor = last;
-      selected = new Set(indices);
+      if (only.length === 1) anchor = last;
+      selected = new Set(only);
       cursor = last;
       paint();
       options.onSelectionChange(sorted());
@@ -229,6 +292,10 @@ export function renderLayerPanel(
   return {
     setElements(next) {
       elements = next;
+      buildRows();
+    },
+    setModel(label) {
+      modelLabel = label;
       buildRows();
     },
     setSelection(indices) {

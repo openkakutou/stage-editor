@@ -51,17 +51,22 @@ import { appVersion } from "./version.ts";
 import {
   INITIAL_VISIBILITY,
   type LayerVisibility,
+  MODEL_LAYER,
   toggleHidden,
   toggleShowAlone,
 } from "./viewer/layer-visibility.ts";
 import { renderStagePreview } from "./viewer/stage-preview.ts";
-import type { StagePreviewHandle } from "./viewer/stage-preview.ts";
+import type {
+  ElementDragSession,
+  StagePreviewHandle,
+} from "./viewer/stage-preview.ts";
 import { loadSpriteSheet } from "./wasm/bridge.ts";
 import type {
   BGCtrl,
   BGCtrlDef,
   BGElement,
   SpriteGroup,
+  StageData,
 } from "./wasm/types.ts";
 import { renderNewStageWizard } from "./wizard/new-stage-wizard.ts";
 
@@ -152,6 +157,8 @@ export function renderApp(
   // (called by the undo/redo controls as soon as they exist, so declared first).
   let previewHandle: StagePreviewHandle | undefined;
   let layerPanelHandle: LayerPanelHandle | undefined;
+  /** The 3D model's row is the chosen one: its fields are in the right column in place of an element's. */
+  let modelSelected = false;
   /** The panel of the BG controllers; its own edits do not build it again (a rebuild on a blur would take the focus away). */
   let bgCtrlHandle: BgCtrlEditorHandle | undefined;
   let bgCtrlEditing = false;
@@ -329,6 +336,83 @@ export function renderApp(
     return indices;
   }
 
+  /**
+   * Moves elements by changing their `start`: each position the drag passes
+   * is shown at once (without a step of the history), the release makes one
+   * step, and a cancelled drag puts the values back and records nothing.
+   */
+  function beginElementMove(
+    stageData: StageData,
+    indices: readonly number[],
+  ): ElementDragSession | null {
+    const elements = stageData.elements ?? [];
+    const originals = indices.flatMap((index) => {
+      const element = elements[index];
+      if (!element) return [];
+      return [{ element, x: element.startX, y: element.startY }];
+    });
+    if (originals.length === 0) return null;
+    type Moves = { dx: number; dy: number }[];
+    const none = (): Moves => originals.map(() => ({ dx: 0, dy: 0 }));
+    /** Puts every element at its original `start` plus its move. */
+    function place(moves: Moves): void {
+      originals.forEach((original, position) => {
+        const move = moves[position] ?? { dx: 0, dy: 0 };
+        original.element.startX = original.x + move.dx;
+        original.element.startY = original.y + move.dy;
+      });
+    }
+    let moved = none();
+    return {
+      move(moves) {
+        moved = originals.map((_, position) => ({
+          dx: moves[position]?.dx ?? 0,
+          dy: moves[position]?.dy ?? 0,
+        }));
+        place(moved);
+        showUnsavedState();
+        previewHandle?.refresh();
+      },
+      commit() {
+        const finalMoves = moved;
+        if (finalMoves.every((move) => move.dx === 0 && move.dy === 0)) return;
+        const apply = (moves: Moves): void => {
+          place(moves);
+          rerenderElements?.();
+        };
+        handleEditCommand({
+          do: () => apply(finalMoves),
+          undo: () => apply(none()),
+        });
+      },
+      cancel() {
+        place(none());
+        showUnsavedState();
+        previewHandle?.refresh();
+      },
+    };
+  }
+
+  /** What the layers list marks as chosen: the model's row alone, or the elements. */
+  function layerSelection(elements: readonly BGElement[]): number[] {
+    if (modelSelected) return [MODEL_LAYER];
+    return selectedIndices(elements);
+  }
+
+  /** The right column holds the controller's form while the Controllers tab is shown, else the model's fields when its row is chosen, else the element's. */
+  function showFields(): void {
+    bgCtrlFormContainer.hidden = !controllersTabActive;
+    modelEditorContainer.hidden = controllersTabActive || !modelSelected;
+    elementsContainer.hidden = controllersTabActive || modelSelected;
+  }
+
+  /** The model's row chosen (by the list, the stage's note, or "Add 3D model"). */
+  function selectModel(): void {
+    modelSelected = true;
+    selectedElements.clear();
+    selectionChanged?.();
+  }
+
   /** The stage outlines the selected elements, or what the selected controller acts on while the Controllers tab is shown. */
   function showOutlines(): void {
     const elements = getStageDocument()?.stage.elements ?? [];
@@ -347,9 +431,9 @@ export function renderApp(
     for (const selected of selectedElements) {
       if (!elements.includes(selected)) selectedElements.delete(selected);
     }
-    const indices = selectedIndices(elements);
     layerPanelHandle?.setElements(elements);
-    layerPanelHandle?.setSelection(indices);
+    layerPanelHandle?.setModel(doc.stage.bgDef.modelFile || null);
+    layerPanelHandle?.setSelection(layerSelection(elements));
     if (!bgCtrlEditing) bgCtrlHandle?.refresh();
     showOutlines();
     previewHandle?.refresh();
@@ -389,6 +473,7 @@ export function renderApp(
     discardConfirmed = false;
     visibility = INITIAL_VISIBILITY;
     selectedElements = new Set<BGElement>();
+    modelSelected = false;
     renderCharacteristicsEditor(characteristicsContainer, doc.stage, {
       onChange: handleEditCommand,
       onBoundFocus: (side) => previewHandle?.showBound(side),
@@ -442,8 +527,9 @@ export function renderApp(
         {
           selectedElements,
           onSelectionChange: () => {
-            const indices = selectedIndices(doc.stage.elements ?? []);
-            layerPanelHandle?.setSelection(indices);
+            layerPanelHandle?.setSelection(
+              layerSelection(doc.stage.elements ?? []),
+            );
             showOutlines();
           },
           controllersOf: (element) => {
@@ -479,8 +565,8 @@ export function renderApp(
     rerenderElements();
 
     selectionChanged = () => {
-      const indices = selectedIndices(doc.stage.elements ?? []);
-      layerPanelHandle?.setSelection(indices);
+      layerPanelHandle?.setSelection(layerSelection(doc.stage.elements ?? []));
+      showFields();
       showOutlines();
       rerenderElements?.();
     };
@@ -511,8 +597,21 @@ export function renderApp(
       {
         bridgeOptions: options.bridgeOptions,
         model: modelSession,
-        onOpenModelSection: openModelSection,
+        elementDrag: {
+          selected: () => selectedIndices(doc.stage.elements ?? []),
+          begin: (indices) => beginElementMove(doc.stage, indices),
+          nudge: (moves) => {
+            const session = beginElementMove(
+              doc.stage,
+              moves.map((move) => move.index),
+            );
+            session?.move(moves);
+            session?.commit();
+          },
+        },
+        onOpenModelSection: selectModel,
         onSelect: (index) => {
+          modelSelected = false;
           selectedElements.clear();
           const picked = (doc.stage.elements ?? [])[index];
           if (picked) selectedElements.add(picked);
@@ -525,8 +624,13 @@ export function renderApp(
       elements: doc.stage.elements ?? [],
       selection: [],
       visibility,
+      model: doc.stage.bgDef.modelFile
+        ? { label: doc.stage.bgDef.modelFile }
+        : null,
+      onAddModel: selectModel,
       onSelectionChange: (indices) => {
         const elements = doc.stage.elements ?? [];
+        modelSelected = indices.includes(MODEL_LAYER);
         selectedElements.clear();
         for (const index of indices) {
           const picked = elements[index];
@@ -569,6 +673,7 @@ export function renderApp(
       );
     }
     showWorkspace();
+    showFields();
     documentChanged();
 
     if (spriteSheetBytes !== null) {
@@ -702,11 +807,6 @@ export function renderApp(
       container: characteristicsContainer,
     },
     {
-      key: "model",
-      label: ["workspace.model", "3D"],
-      container: modelEditorContainer,
-    },
-    {
       key: "keys",
       label: ["workspace.keys", "Keys"],
       container: shortcutsPanelSectionContainer,
@@ -727,28 +827,26 @@ export function renderApp(
   side.appendChild(tabs);
   const fieldsColumn = document.createElement("div");
   fieldsColumn.className = "workspace__fields";
-  fieldsColumn.append(elementsContainer, bgCtrlFormContainer);
+  fieldsColumn.append(
+    elementsContainer,
+    modelEditorContainer,
+    bgCtrlFormContainer,
+  );
+  modelEditorContainer.hidden = true;
   workspace.append(side, previewContainer, fieldsColumn);
   main.append(launchContainer, workspace);
   shell.appendChild(main);
 
-  /** `<wuik-tabs>` has no API to select a tab: its rendered tab button is activated, as a click does. */
+  /** Selects a tab from the app's own code (the kit's `select`, no focus move). */
   function openSection(key: (typeof sections)[number]["key"]): void {
     const index = sections.findIndex((section) => section.key === key);
-    const buttons =
-      tabs.shadowRoot?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
-    buttons?.[index]?.click();
-  }
-
-  function openModelSection(): void {
-    openSection("model");
+    tabs.select(index);
   }
 
   tabs.addEventListener("wuik-tab-change", (event) => {
     const { index } = (event as CustomEvent<{ index: number }>).detail;
     controllersTabActive = sections[index]?.key === "controllers";
-    elementsContainer.hidden = controllersTabActive;
-    bgCtrlFormContainer.hidden = !controllersTabActive;
+    showFields();
     showOutlines();
   });
 

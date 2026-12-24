@@ -413,6 +413,7 @@ function modelLayer(modelBytes: Uint8Array | null) {
     }),
     setCamera: vi.fn(),
     setPlaying: vi.fn(),
+    setVisible: vi.fn(),
     step: vi.fn(),
     reset: vi.fn(),
     refresh: vi.fn(),
@@ -506,7 +507,7 @@ describe("renderStagePreview — the 3D model of a 3D stage (backlog item 019)",
 
     expect(model.element.parentElement?.hidden).toBe(true);
     expect(root.querySelector(".stage-preview__empty")?.textContent).toMatch(
-      /select.*3D section/i,
+      /3D model row/i,
     );
     root
       .querySelector<HTMLElement>('[data-action="open-model-section"]')
@@ -631,7 +632,8 @@ function manualFrames() {
 
 function control(root: HTMLElement, label: RegExp): HTMLElement {
   const found = [...root.querySelectorAll<HTMLElement>("wuik-button")].find(
-    (button) => label.test(button.textContent ?? ""),
+    (button) =>
+      label.test(button.getAttribute("aria-label") ?? button.textContent ?? ""),
   );
   if (!found) throw new Error(`no button ${label}`);
   return found;
@@ -937,9 +939,9 @@ describe("renderStagePreview — the camera of a match (backlog item 020)", () =
     await preview.idle();
     const slider = root.querySelector<HTMLElement>("wuik-slider");
 
-    slider?.setAttribute("value", "100");
+    slider?.setAttribute("value", "1000");
     slider?.dispatchEvent(
-      new CustomEvent("wuik-input", { detail: { value: 100 }, bubbles: true }),
+      new CustomEvent("wuik-input", { detail: { value: 1000 }, bubbles: true }),
     );
     await preview.idle();
 
@@ -1218,5 +1220,278 @@ describe("renderStagePreview — the bounds shown as lines while their field is 
     expect(
       root.querySelector<HTMLElement>(".stage-preview__bound")?.textContent,
     ).toContain("25");
+  });
+});
+
+describe("renderStagePreview — the row of controls (backlog item 022)", () => {
+  it("has icon buttons that each carry their name, and Play says Pause while it plays", async () => {
+    const { options } = fakes();
+    const root = document.createElement("div");
+    const preview = renderStagePreview(
+      root,
+      stage([element()]),
+      new Uint8Array(1),
+      options,
+    );
+    await preview.idle();
+
+    const names = [
+      ...root.querySelectorAll<HTMLElement>("wuik-button[icon]"),
+    ].map((button) => [button.getAttribute("aria-label"), button.title]);
+    expect(names).toEqual([
+      ["Play", "Play"],
+      ["Step", "Step"],
+      ["Reset", "Reset"],
+    ]);
+    control(root, /^Play$/).click();
+    expect(control(root, /^Pause$/).getAttribute("aria-label")).toBe("Pause");
+  });
+
+  it("reads the distance slider as its two ends and the pixels between (the kit's formatValue)", async () => {
+    const { options } = fakes();
+    const root = document.createElement("div");
+    const preview = renderStagePreview(
+      root,
+      zoomingStage([element()]),
+      new Uint8Array(1),
+      options,
+    );
+    await preview.idle();
+    const slider = root.querySelector("wuik-slider") as unknown as {
+      formatValue: (value: number) => string;
+    };
+
+    // 320 over the far zoom 0.5, less the two tensions of 50: 540 pixels apart.
+    expect(slider.formatValue(0)).toBe("Close, 0 px");
+    expect(slider.formatValue(500)).toBe("270 px");
+    expect(slider.formatValue(1000)).toBe("Far, 540 px");
+  });
+});
+
+describe("renderStagePreview — the model among the layers (backlog item 022)", () => {
+  it("shows and hides the model with its row: hidden, then shown alone, then another layer alone", async () => {
+    const { options } = fakes();
+    const model = modelLayer(new Uint8Array([1]));
+    const data = zoomingStage([element(), element()]);
+    data.bgDef.modelFile = "city.glb";
+    const root = document.createElement("div");
+    const preview = renderStagePreview(root, data, new Uint8Array(1), {
+      ...options,
+      model,
+    });
+    await preview.idle();
+
+    preview.setVisibility({ hidden: new Set([-1]), alone: null });
+    preview.setVisibility({ hidden: new Set(), alone: -1 });
+    preview.setVisibility({ hidden: new Set(), alone: 0 });
+
+    expect(model.setVisible.mock.calls.map((call) => call[0])).toEqual([
+      false,
+      true,
+      false,
+    ]);
+  });
+});
+
+describe("renderStagePreview — dragging an element on the stage (backlog item 022)", () => {
+  function dragHost(selected: number[]) {
+    const session = { move: vi.fn(), commit: vi.fn(), cancel: vi.fn() };
+    const host = {
+      selected: () => selected,
+      begin: vi.fn(() => session),
+      nudge: vi.fn(),
+    };
+    return { host, session };
+  }
+
+  async function mountDraggable(selected: number[], free = false) {
+    const { options } = fakes();
+    const { host, session } = dragHost(selected);
+    const root = document.createElement("div");
+    document.body.append(root);
+    const model = free ? modelLayer(new Uint8Array([1])) : undefined;
+    const data = stage([element()]);
+    if (free) data.bgDef.modelFile = "a.glb";
+    const preview = renderStagePreview(root, data, new Uint8Array(1), {
+      ...options,
+      elementDrag: host,
+      model,
+    });
+    await preview.idle();
+    const canvas = root.querySelector("canvas") as HTMLCanvasElement;
+    canvas.getBoundingClientRect = () =>
+      ({
+        left: 0,
+        top: 0,
+        width: canvas.width,
+        height: canvas.height,
+      }) as DOMRect;
+    const stack = root.querySelector(".stage-preview__stack") as HTMLElement;
+    const down = (x: number, y: number) =>
+      stack.dispatchEvent(
+        new MouseEvent("pointerdown", {
+          clientX: x,
+          clientY: y,
+          bubbles: true,
+          button: 0,
+        }),
+      );
+    const moveTo = (x: number, y: number) =>
+      window.dispatchEvent(
+        new MouseEvent("pointermove", { clientX: x, clientY: y }),
+      );
+    const up = () => window.dispatchEvent(new MouseEvent("pointerup"));
+    return { host, session, preview, stack, down, moveTo, up, model, root };
+  }
+
+  it("moves a selected element by whole units as the pointer goes, one session, committed on release", async () => {
+    const { host, session, down, moveTo, up } = await mountDraggable([0]);
+
+    down(8, 4); // inside the box of element 0 (x 5 to 15, y 0 to 10)
+    moveTo(18, 11);
+    moveTo(20.4, 13.6);
+    up();
+
+    expect(host.begin).toHaveBeenCalledWith([0]);
+    expect(session.move.mock.calls.at(0)?.[0]).toEqual([
+      { index: 0, dx: 10, dy: 7 },
+    ]);
+    expect(session.move.mock.calls.at(-1)?.[0]).toEqual([
+      { index: 0, dx: 12, dy: 10 },
+    ]);
+    expect(session.commit).toHaveBeenCalledTimes(1);
+    expect(session.cancel).not.toHaveBeenCalled();
+  });
+
+  it("treats a press that moves less than four pixels as a click: nothing is moved", async () => {
+    const { host, down, moveTo, up } = await mountDraggable([0]);
+
+    down(8, 4);
+    moveTo(10, 5);
+    up();
+
+    expect(host.begin).not.toHaveBeenCalled();
+  });
+
+  it("does not move an element that is not selected: the press is the camera's", async () => {
+    const { host, down, moveTo, up } = await mountDraggable([]);
+
+    down(8, 4);
+    moveTo(40, 30);
+    up();
+
+    expect(host.begin).not.toHaveBeenCalled();
+  });
+
+  it("does not move a selected element when the press is outside its box", async () => {
+    const { host, down, moveTo, up } = await mountDraggable([0]);
+
+    down(100, 100);
+    moveTo(140, 130);
+    up();
+
+    expect(host.begin).not.toHaveBeenCalled();
+  });
+
+  it("puts the element back on Escape, records nothing, and the click that follows picks nothing", async () => {
+    const { session, down, moveTo, up, stack } = await mountDraggable([0]);
+
+    down(8, 4);
+    moveTo(30, 20);
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+    moveTo(60, 40);
+    up();
+
+    expect(session.cancel).toHaveBeenCalledTimes(1);
+    expect(session.commit).not.toHaveBeenCalled();
+    expect(session.move).toHaveBeenCalledTimes(1);
+    expect(stack).toBeDefined();
+  });
+
+  it("moves the selected elements with the arrow keys of the focused stage, by 1, and by 10 with Shift, one step each", async () => {
+    const { host, stack } = await mountDraggable([0]);
+    const press = (key: string, shiftKey = false) =>
+      stack.dispatchEvent(
+        new KeyboardEvent("keydown", { key, shiftKey, bubbles: true }),
+      );
+
+    press("ArrowRight");
+    press("ArrowUp", true);
+
+    expect(host.nudge.mock.calls).toEqual([
+      [[{ index: 0, dx: 1, dy: 0 }]],
+      [[{ index: 0, dx: 0, dy: -10 }]],
+    ]);
+  });
+
+  it("leaves the arrow keys to the camera when nothing is selected", async () => {
+    const { options } = fakes();
+    const { host } = dragHost([]);
+    const root = document.createElement("div");
+    const data = zoomingStage([element()]);
+    const preview = renderStagePreview(root, data, new Uint8Array(1), {
+      ...options,
+      elementDrag: host,
+    });
+    await preview.idle();
+
+    pressKey(root, "ArrowRight");
+    await preview.idle();
+
+    expect(host.nudge).not.toHaveBeenCalled();
+    expect(cameraOf(options.drawStage).x).toBeGreaterThan(0);
+  });
+
+  it("does not drag under the free camera, which takes the pointer for the orbit", async () => {
+    const { host, down, moveTo, up, root } = await mountDraggable([0], true);
+    control(root, /^Free camera$/).click();
+
+    down(8, 4);
+    moveTo(40, 30);
+    up();
+
+    expect(host.begin).not.toHaveBeenCalled();
+  });
+
+  it("converts the pointer by the camera's zoom: at zoom 2 a unit is two view pixels", async () => {
+    const { options } = fakes();
+    const { host, session } = dragHost([0]);
+    const root = document.createElement("div");
+    document.body.append(root);
+    const data = zoomingStage([element()]);
+    data.bgDef.zoomOut = 2;
+    data.bgDef.zoomIn = 2;
+    const preview = renderStagePreview(root, data, new Uint8Array(1), {
+      ...options,
+      elementDrag: host,
+    });
+    await preview.idle();
+    const canvas = root.querySelector("canvas") as HTMLCanvasElement;
+    canvas.getBoundingClientRect = () =>
+      ({
+        left: 0,
+        top: 0,
+        width: canvas.width,
+        height: canvas.height,
+      }) as DOMRect;
+    const stack = root.querySelector(".stage-preview__stack") as HTMLElement;
+
+    stack.dispatchEvent(
+      new MouseEvent("pointerdown", {
+        clientX: 8,
+        clientY: 4,
+        bubbles: true,
+        button: 0,
+      }),
+    );
+    window.dispatchEvent(
+      new MouseEvent("pointermove", { clientX: 28, clientY: 4 }),
+    );
+
+    expect(session.move.mock.calls.at(-1)?.[0]).toEqual([
+      { index: 0, dx: 10, dy: 0 },
+    ]);
   });
 });

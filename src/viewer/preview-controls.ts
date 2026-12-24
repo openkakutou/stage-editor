@@ -1,4 +1,4 @@
-// Copied from stage-viewer-web, src/viewer/preview-controls.ts (HEAD 940ab15), unchanged: .vibe/decisions/018.
+// Copied from stage-viewer-web, src/viewer/preview-controls.ts (HEAD 940ab15), with two differences (.vibe/decisions/018, 019): the transport is three icon buttons with their names, and the distance slider's readout is the kit's formatValue.
 // The row of controls under the stage: play or pause, step, reset, and the
 // choice between the game window and the overview. Builds the DOM and
 // reports what the user asked for; the preview owns what each does.
@@ -19,13 +19,6 @@ export interface TransportOptions {
   onReset: () => void;
 }
 
-function button(label: () => string): HTMLElement {
-  const el = document.createElement("wuik-button");
-  el.setAttribute("variant", "secondary");
-  el.textContent = label();
-  return el;
-}
-
 /**
  * Play or pause, step one tick and reset, as buttons of a toolbar. Reset puts
  * the playback back at tick 0 and the camera back at its start.
@@ -35,25 +28,41 @@ export function buildTransportControls(
   localeRefreshers: Array<() => void>,
 ): TransportControls {
   let playing = false;
-  const element = document.createElement("wuik-toolbar");
-  element.className = "background-preview__controls";
+  const element = document.createElement("div");
+  element.className = "stage-preview__transport";
 
   const playLabel = (): string =>
     playing ? t("background.pause", "Pause") : t("background.play", "Play");
   const stepLabel = (): string => t("background.step", "Step");
   const resetLabel = (): string => t("background.reset", "Reset");
 
-  const play = button(playLabel);
+  // Buttons of one glyph, each with its name (the accessible name and the
+  // tooltip): a row of three words took the room of the stage.
+  function iconButton(glyph: string, label: string): HTMLElement {
+    const el = document.createElement("wuik-button");
+    el.setAttribute("variant", "secondary");
+    el.setAttribute("icon", "");
+    el.setAttribute("aria-label", label);
+    el.title = label;
+    el.textContent = glyph;
+    return el;
+  }
+  function name(el: HTMLElement, label: string): void {
+    el.setAttribute("aria-label", label);
+    el.title = label;
+  }
+
+  const play = iconButton("\u25B6", playLabel());
   play.addEventListener("click", options.onTogglePlay);
-  const step = button(stepLabel);
+  const step = iconButton("\u23ED", stepLabel());
   step.addEventListener("click", options.onStep);
-  const reset = button(resetLabel);
+  const reset = iconButton("\u21BA", resetLabel());
   reset.addEventListener("click", options.onReset);
 
   localeRefreshers.push(() => {
-    play.textContent = playLabel();
-    step.textContent = stepLabel();
-    reset.textContent = resetLabel();
+    name(play, playLabel());
+    name(step, stepLabel());
+    name(reset, resetLabel());
   });
   element.append(play, step, reset);
 
@@ -61,7 +70,8 @@ export function buildTransportControls(
     element,
     showPlaying(next) {
       playing = next;
-      play.textContent = playLabel();
+      play.textContent = next ? "\u23F8" : "\u25B6";
+      name(play, playLabel());
       step.toggleAttribute("disabled", next);
     },
   };
@@ -98,8 +108,8 @@ export function buildViewModeSelect(
   return select;
 }
 
-/** The slider's steps from close (0) to far (`DISTANCE_STEPS`): a whole number reads in the percent the kit shows. */
-export const DISTANCE_STEPS = 100;
+/** The slider's steps from close (0) to far (`DISTANCE_STEPS`): fine enough that the round start's 140 pixels read as 140. */
+export const DISTANCE_STEPS = 1000;
 
 export interface DistanceControl {
   element: HTMLElement;
@@ -111,37 +121,44 @@ export interface DistanceControl {
 
 /**
  * The distance between the two fighters, from close to far: the camera of the
- * game window zooms out as they go apart. A labelled `<wuik-slider>` between
- * its two ends' names, re-translated in place on a locale change.
+ * game window zooms out as they go apart. A labelled `<wuik-slider>` whose
+ * readout (the kit's `formatValue`) names the two ends and gives the distance
+ * between in view pixels, re-translated in place on a locale change.
  */
 export function buildDistanceControl(
   initialStep: number,
+  distanceOfStep: (step: number) => number,
   onChange: (step: number) => void,
   localeRefreshers: Array<() => void>,
 ): DistanceControl {
   const element = document.createElement("div");
   element.className = "background-preview__distance";
-  const caption = document.createElement("span");
-  caption.className = "background-preview__distance-caption";
-  const close = document.createElement("span");
-  const far = document.createElement("span");
   const slider = document.createElement("wuik-slider");
   slider.setAttribute("min", "0");
   slider.setAttribute("max", String(DISTANCE_STEPS));
   slider.setAttribute("step", "1");
   slider.setAttribute("value", String(initialStep));
-
-  const row = document.createElement("div");
-  row.className = "background-preview__distance-row";
-  row.append(close, slider, far);
-  element.append(caption, row);
+  element.append(slider);
 
   const translate = (): void => {
-    const label = t("background.distanceLabel", "Fighters' distance");
-    caption.textContent = label;
-    slider.setAttribute("label", label);
-    close.textContent = t("background.distanceClose", "Close");
-    far.textContent = t("background.distanceFar", "Far");
+    slider.setAttribute(
+      "label",
+      t("background.distanceLabel", "Fighters' distance"),
+    );
+    slider.formatValue = (step: number): string => {
+      const pixels = String(Math.round(distanceOfStep(step)));
+      if (step <= 0) {
+        return t("background.distanceCloseValue", "Close, {{pixels}} px", {
+          pixels,
+        });
+      }
+      if (step >= DISTANCE_STEPS) {
+        return t("background.distanceFarValue", "Far, {{pixels}} px", {
+          pixels,
+        });
+      }
+      return t("background.distanceValue", "{{pixels}} px", { pixels });
+    };
   };
   translate();
   localeRefreshers.push(translate);

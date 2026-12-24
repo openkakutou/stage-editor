@@ -122,7 +122,7 @@ async function liveRendererContexts(page: Page): Promise<number> {
   });
 }
 
-test("a 3D stage's model is drawn in the middle at once, the tab holds the fields only, and a placement change shows there", async ({
+test("a 3D stage's model is drawn in the middle at once, its row holds the fields, and a placement change shows there", async ({
   page,
 }) => {
   const folder = writeStageFolder(false);
@@ -131,7 +131,7 @@ test("a 3D stage's model is drawn in the middle at once, the tab holds the field
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/");
     await openFolder(page, folder);
-    await page.getByRole("tab", { name: "3D" }).click();
+    await page.locator("wuik-list-row[data-model-row]").click();
 
     const stack = page.locator(".stage-preview__stack");
     await expect(stack.locator(".model-preview__canvas")).toBeVisible();

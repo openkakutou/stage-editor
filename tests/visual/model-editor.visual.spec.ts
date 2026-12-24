@@ -26,9 +26,10 @@ async function createBlankStageWithModel(
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   await page.locator('[data-action="new-stage-blank"]').click();
-  // The model editor's fields live in the workspace's "3D" section; the
-  // model itself is drawn in the middle, in place of the stage's message.
-  await page.getByRole("tab", { name: "3D" }).click();
+  // The model is a row of the layers list: "Add 3D model" chooses it and its
+  // fields show in the right column; the model itself is drawn in the middle,
+  // in place of the stage's message.
+  await page.locator('[data-action="add-model"]').click();
 
   // Scoped to the model panel specifically -- the 3D Lighting panel right
   // below it renders its own, separate `wuik-file-drop-zone`, and only the

@@ -50,6 +50,7 @@ import { defaultDrawComposition } from "./canvas-draw.ts";
 import {
   INITIAL_VISIBILITY,
   type LayerVisibility,
+  MODEL_LAYER,
   isLayerVisible,
 } from "./layer-visibility.ts";
 import { START_DISTANCE, maxFightersDistance } from "./match-zoom.ts";
@@ -59,6 +60,7 @@ import {
   buildTransportControls,
   buildViewModeSelect,
 } from "./preview-controls.ts";
+import { unitsOfView, viewPixelsPerUnit } from "./stage-drag.ts";
 import { canvasPointFromClient, pickElementAt } from "./stage-hit.ts";
 
 export interface StagePreviewOptions {
@@ -83,6 +85,8 @@ export interface StagePreviewOptions {
   requestAnimationFrame?: (callback: FrameRequestCallback) => number;
   /** Cancels a scheduled playback frame. Defaults to the real global; injectable for deterministic testing. */
   cancelAnimationFrame?: (handle: number) => void;
+  /** What a drag of the selected elements, or an arrow key, does to the document. */
+  elementDrag?: ElementDragHost;
   /** Called with the element index when the user clicks an element on the stage. */
   onSelect?: (index: number) => void;
   /** Opens the section where a 3D stage's model file is chosen, when the folder did not give it. */
@@ -99,10 +103,36 @@ export interface ModelLayer {
   /** Where the camera looks from, as the layers are placed. */
   setCamera(camera: BGCamera): void;
   setPlaying(playing: boolean): void;
+  /** Shows or hides the model (its row of the layers list). */
+  setVisible(visible: boolean): void;
   step(): void;
   reset(): void;
   /** The stage's camera fields or the model's placement were edited. */
   refresh(): void;
+}
+
+/** What a drag of elements does to the document (`main.ts`). */
+export interface ElementMove {
+  index: number;
+  /** Whole units of `start`. */
+  dx: number;
+  dy: number;
+}
+
+export interface ElementDragSession {
+  /** The elements are this far from where they were when the drag began. */
+  move(moves: readonly ElementMove[]): void;
+  commit(): void;
+  cancel(): void;
+}
+
+export interface ElementDragHost {
+  /** The indices of the selected elements: a press inside the box of one of them drags them all, the arrow keys move them. */
+  selected(): number[];
+  /** Starts moving them, `null` when they cannot be moved. */
+  begin(indices: readonly number[]): ElementDragSession | null;
+  /** Moves them by `moves` in one step (an arrow key). */
+  nudge(moves: readonly ElementMove[]): void;
 }
 
 /** The sides of the camera's bounds whose line the preview can show. */
@@ -209,15 +239,12 @@ export function renderStagePreview(
     canvas.hidden = noElements || freeCameraOn();
     note.hidden = !nothingToShow;
     modelButton.hidden = !(has3dModel && options.onOpenModelSection);
-    modelButton.textContent = t(
-      "stagePreview.openModel",
-      "Open the 3D section",
-    );
+    modelButton.textContent = t("stagePreview.openModel", "Open the 3D model");
     if (!nothingToShow) return;
     noteText.textContent = has3dModel
       ? t(
           "stagePreview.model",
-          "This stage is a 3D model, and its file was not in the folder. Select it in the 3D section to see it here.",
+          "This stage is a 3D model, and its file was not in the folder. Choose its file in the 3D model row to see it here.",
         )
       : t(
           "stagePreview.empty",
@@ -473,9 +500,12 @@ export function renderStagePreview(
     },
     localeRefreshers,
   );
+  const distanceOfStep = (step: number): number =>
+    (farthest * step) / DISTANCE_STEPS;
   const distance = buildDistanceControl(
     stepOfDistance(START_DISTANCE),
-    (step) => camera.setFightersDistance((farthest * step) / DISTANCE_STEPS),
+    distanceOfStep,
+    (step) => camera.setFightersDistance(distanceOfStep(step)),
     localeRefreshers,
   );
   const hasDistance = camera.zoomEnabled() && farthest > 0;
@@ -489,12 +519,10 @@ export function renderStagePreview(
     showNote();
     syncCameraControls();
   });
-  const cameraRow = document.createElement("div");
-  cameraRow.className = "stage-preview__camera-controls";
-  cameraRow.append(viewModeSelect);
-  if (hasDistance) cameraRow.append(distance.element);
-  cameraRow.append(freeButton);
-  controls.append(cameraRow);
+  // One row where the stage's column is wide, two where it is not.
+  controls.append(viewModeSelect);
+  if (hasDistance) controls.append(distance.element);
+  controls.append(freeButton);
 
   function syncCameraControls(): void {
     const free = freeCameraOn();
@@ -595,6 +623,186 @@ export function renderStagePreview(
     if (index !== null) options.onSelect?.(index);
   });
 
+  // Dragging the selected elements, and moving them with the arrow keys: what
+  // a press inside the box of a selected element does, where a press anywhere
+  // else moves the camera. In capture, so that the camera's handlers (on the
+  // same box) do not see the press.
+  const DRAG_START_PIXELS = 4;
+  const drag = options.elementDrag;
+  interface Press {
+    x: number;
+    y: number;
+    /** The canvas's width on the page when the press began. */
+    width: number;
+    indices: number[];
+    session: ElementDragSession | null;
+    cancelled: boolean;
+    last: string;
+  }
+  let press: Press | null = null;
+  let swallowClick = false;
+
+  function movesFor(
+    deltaViewX: number,
+    deltaViewY: number,
+    indices: readonly number[],
+  ): ElementMove[] {
+    const zoom = camera.camera().zoom;
+    const elements = stage.elements ?? [];
+    return indices.map((index) => {
+      const element = elements[index];
+      if (!element) return { index, dx: 0, dy: 0 };
+      const perUnit = viewPixelsPerUnit(stage, element, zoom);
+      return {
+        index,
+        dx: unitsOfView(deltaViewX, perUnit.x),
+        dy: unitsOfView(deltaViewY, perUnit.y),
+      };
+    });
+  }
+
+  function endPress(): void {
+    press = null;
+    window.removeEventListener("pointermove", onDragMove);
+    window.removeEventListener("pointerup", onDragUp);
+    window.removeEventListener("pointercancel", onDragCancel);
+    window.removeEventListener("keydown", onDragKey, true);
+  }
+
+  function onDragMove(event: PointerEvent): void {
+    const current = press;
+    if (current === null || current.cancelled) return;
+    const pixelsX = event.clientX - current.x;
+    const pixelsY = event.clientY - current.y;
+    if (current.session === null) {
+      if (Math.hypot(pixelsX, pixelsY) < DRAG_START_PIXELS) return;
+      current.session = drag?.begin(current.indices) ?? null;
+      if (current.session === null) {
+        endPress();
+        return;
+      }
+    }
+    const toView = GAME_VIEW.width / current.width;
+    const moves = movesFor(pixelsX * toView, pixelsY * toView, current.indices);
+    const key = JSON.stringify(moves);
+    if (key === current.last) return;
+    current.last = key;
+    current.session.move(moves);
+  }
+
+  function onDragUp(): void {
+    const current = press;
+    if (current === null) return;
+    const dragged = current.session !== null || current.cancelled;
+    if (current.session !== null && !current.cancelled)
+      current.session.commit();
+    if (dragged) {
+      swallowClick = true;
+      // No click follows a release outside the box: do not eat the next one.
+      setTimeout(() => {
+        swallowClick = false;
+      }, 0);
+    }
+    endPress();
+  }
+
+  function onDragCancel(): void {
+    const current = press;
+    if (current === null) return;
+    if (current.session !== null && !current.cancelled)
+      current.session.cancel();
+    endPress();
+  }
+
+  function onDragKey(event: KeyboardEvent): void {
+    const current = press;
+    if (event.key !== "Escape" || current === null || current.session === null)
+      return;
+    event.preventDefault();
+    event.stopPropagation();
+    current.session.cancel();
+    current.cancelled = true;
+  }
+
+  /** The selected elements whose box holds the point, as the plan drew them. */
+  function selectedHolding(clientX: number, clientY: number): number[] {
+    const selectedNow = drag?.selected() ?? [];
+    if (selectedNow.length === 0) return [];
+    const point = canvasPointFromClient(
+      canvas.getBoundingClientRect(),
+      canvas.width,
+      canvas.height,
+      clientX,
+      clientY,
+    );
+    if (point === null) return [];
+    const holds = plan.some(
+      (command) =>
+        selectedNow.includes(command.elementIndex) &&
+        point.x >= command.x &&
+        point.x < command.x + command.width &&
+        point.y >= command.y &&
+        point.y < command.y + command.height,
+    );
+    return holds ? selectedNow : [];
+  }
+
+  if (drag) {
+    stack.addEventListener(
+      "pointerdown",
+      (event) => {
+        if (event.button !== 0 || freeCameraOn() || canvas.hidden) return;
+        const indices = selectedHolding(event.clientX, event.clientY);
+        if (indices.length === 0) return;
+        event.stopImmediatePropagation();
+        press = {
+          x: event.clientX,
+          y: event.clientY,
+          width: canvas.getBoundingClientRect().width,
+          indices,
+          session: null,
+          cancelled: false,
+          last: "",
+        };
+        window.addEventListener("pointermove", onDragMove);
+        window.addEventListener("pointerup", onDragUp);
+        window.addEventListener("pointercancel", onDragCancel);
+        window.addEventListener("keydown", onDragKey, true);
+      },
+      true,
+    );
+    stack.addEventListener(
+      "click",
+      (event) => {
+        if (!swallowClick) return;
+        swallowClick = false;
+        event.stopImmediatePropagation();
+      },
+      true,
+    );
+    stack.addEventListener(
+      "keydown",
+      (event) => {
+        const step = event.shiftKey ? 10 : 1;
+        const arrows: Record<string, [number, number]> = {
+          ArrowLeft: [-step, 0],
+          ArrowRight: [step, 0],
+          ArrowUp: [0, -step],
+          ArrowDown: [0, step],
+        };
+        const delta = arrows[event.key];
+        const indices = drag.selected();
+        if (!delta || indices.length === 0 || freeCameraOn()) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        drag.nudge(
+          indices.map((index) => ({ index, dx: delta[0], dy: delta[1] })),
+        );
+      },
+      true,
+    );
+  }
+
   describe();
   showNote();
   const unsubscribeLocale = onLocaleChange(() => {
@@ -628,6 +836,7 @@ export function renderStagePreview(
     },
     setVisibility(next) {
       visibility = next;
+      options.model?.setVisible(isLayerVisible(next, MODEL_LAYER));
       paint();
     },
     async idle() {
@@ -636,6 +845,7 @@ export function renderStagePreview(
     dispose() {
       disposed = true;
       playing = false;
+      endPress();
       if (frameHandle !== null) cancelFrame(frameHandle);
       frameHandle = null;
       unsubscribeLocale();
