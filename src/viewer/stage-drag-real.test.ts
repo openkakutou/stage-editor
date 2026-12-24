@@ -165,3 +165,71 @@ describe("one unit of start against the real module's drawing", () => {
     });
   }
 });
+
+/** The frame offset of an animation: moving it by 10 moves the drawn box by 10 units of `start`, so the stage's drag of the offset uses the same conversion. */
+describe("one unit of a frame's offset against the real module's drawing", () => {
+  const ANIM = `${SAMPLE}\n[BG fire]\ntype = anim\nactionno = 1\nlayerno = 0\nstart = 0,0\n\n[Begin Action 1]\n0,0, 0,0, 10\n`;
+  const cases = [
+    ["a 320 stage at zoom 1", ANIM, 1],
+    [
+      "a 640 stage",
+      ANIM.replace("localcoord = 320,240", "localcoord = 640,480").replace(
+        "zoffset = 220",
+        "zoffset = 440",
+      ),
+      1,
+    ],
+    ["the zoom 0.8", ANIM, 0.8],
+    [
+      "a hires stage",
+      ANIM.replace("[StageInfo]\n", "[StageInfo]\nhires = 1\n"),
+      1,
+    ],
+  ] as const;
+  for (const [name, text, zoom] of cases) {
+    it(`moves the box on ${name} by units times viewPixelsPerUnit`, async () => {
+      const loaded = await loadStage(
+        new Uint8Array(Buffer.from(text)),
+        options,
+      );
+      if (!loaded.ok) throw new Error(loaded.error);
+      const sheet = await loadSpriteSheet(SFF, options);
+      if (!sheet.ok) throw new Error(sheet.error);
+      const sprites = sheet.spriteGroups.flatMap((group) => group.sprites);
+      const stage = loaded.stage;
+      const index = (stage.elements ?? []).findIndex(
+        (el) => el.name === "fire",
+      );
+      const camera: BGCamera = { x: 0, y: 0, zoom };
+      async function drawn(): Promise<{ x: number; y: number }> {
+        const opened = await openStage(stage, options);
+        if (!opened.ok) throw new Error(opened.error);
+        await setStageSprites(opened.handle, sprites, options);
+        const result = await drawStage(
+          opened.handle,
+          0,
+          camera,
+          GAME_VIEW,
+          options,
+        );
+        if (!result.ok) throw new Error(result.error);
+        const layer = (result.layers ?? []).find(
+          (candidate) => candidate.index === index,
+        );
+        if (!layer) throw new Error("the element is not drawn");
+        return { x: layer.placement.x, y: layer.placement.y };
+      }
+      const before = await drawn();
+      const frame = stage.animations?.["1"]?.frames[0];
+      if (!frame) throw new Error("no frame");
+      frame.offsetX = (frame.offsetX ?? 0) + 10;
+      frame.offsetY = (frame.offsetY ?? 0) + 7;
+      const after = await drawn();
+      const element = (stage.elements ?? [])[index];
+      const perUnit = viewPixelsPerUnit(stage, element, zoom);
+
+      expect(after.x - before.x).toBeCloseTo(10 * perUnit.x, 3);
+      expect(after.y - before.y).toBeCloseTo(7 * perUnit.y, 3);
+    });
+  }
+});

@@ -1052,3 +1052,232 @@ wuik-tab-panel[data-section="keys"] {
   font-variant-numeric: tabular-nums;
   color: var(--wuik-color-text-muted);
 }
+
+/* The choice of a sprite among thumbnails (copied from lifebar-editor). */
+.sprite-field__thumb,
+.sprite-picker__thumb {
+  flex: none;
+  max-width: 3rem;
+  max-height: 3rem;
+  object-fit: contain;
+  image-rendering: pixelated;
+  border: 1px solid var(--wuik-color-border);
+  background: repeating-conic-gradient(
+      var(--wuik-color-surface-raised) 0 25%,
+      var(--wuik-color-surface) 0 50%
+    )
+    0 0 / 8px 8px;
+}
+
+.sprite-field__thumb[width="0"] {
+  visibility: hidden;
+  width: 3rem;
+  height: 3rem;
+}
+
+.sprite-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wuik-space-2);
+  width: min(32rem, 80vw);
+}
+
+.sprite-picker__list {
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.sprite-picker__item {
+  min-height: 3.25rem;
+}
+
+.sprite-picker__item canvas {
+  margin-right: var(--wuik-space-2);
+}
+
+.sprite-picker__status {
+  margin: 0;
+  color: var(--wuik-color-text-muted);
+  font-size: var(--wuik-font-size-sm);
+}
+
+.sprite-picker__status:empty {
+  display: none;
+}
+
+/* The animation of an "anim" element, edited where the element is. */
+.animation-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wuik-space-2);
+  margin-top: var(--wuik-space-3);
+}
+
+.animation-editor__heading {
+  margin: 0;
+  font-size: var(--wuik-font-size-md);
+}
+
+.animation-editor__sharing {
+  margin: 0;
+  color: var(--wuik-color-text-muted);
+  font-size: var(--wuik-font-size-sm);
+}
+
+.animation-editor__field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: var(--wuik-font-size-sm);
+}
+
+.animation-editor__field input {
+  width: 5rem;
+}
+
+.animation-editor__flip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--wuik-font-size-sm);
+}
+
+/* The stage and, under it, the frames of the chosen anim element's animation. */
+.workspace__stage-column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wuik-space-2);
+  min-width: 0;
+  min-height: 0;
+}
+
+.workspace__stage-column > .workspace__stage {
+  flex: 1 1 0;
+}
+
+.workspace__frames {
+  flex: none;
+}
+
+.workspace__frames[hidden] {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .workspace__stage-column {
+    order: -1;
+  }
+
+  .workspace__stage-column > .workspace__stage {
+    flex: none;
+  }
+}
+
+.frame-strip {
+  border: 1px solid var(--wuik-color-border);
+  border-radius: var(--wuik-space-2);
+  background: var(--wuik-color-surface);
+  padding: var(--wuik-space-2);
+}
+
+.frame-strip__header {
+  display: flex;
+  align-items: center;
+  gap: var(--wuik-space-2);
+}
+
+.frame-strip__title {
+  font-weight: 600;
+}
+
+.frame-strip__help {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--wuik-color-text-muted);
+  font-size: var(--wuik-font-size-sm);
+}
+
+.frame-strip__body {
+  display: flex;
+  align-items: center;
+  gap: var(--wuik-space-2);
+  margin-top: var(--wuik-space-2);
+}
+
+.frame-strip__body[hidden] {
+  display: none;
+}
+
+.frame-strip__cells {
+  display: flex;
+  flex: 1;
+  gap: var(--wuik-space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0 0 var(--wuik-space-1);
+  list-style: none;
+  overflow-x: auto;
+}
+
+.frame-strip__cell {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 4.5rem;
+  padding: var(--wuik-space-1);
+  border: 2px solid transparent;
+  border-radius: var(--wuik-space-1);
+  cursor: pointer;
+}
+
+.frame-strip__cell[data-chosen] {
+  border-color: var(--wuik-color-accent, currentColor);
+}
+
+.frame-strip__cell[data-current] {
+  background: var(--wuik-color-surface-raised);
+  box-shadow: 0 2px 0 0 var(--wuik-color-accent, currentColor);
+}
+
+.frame-strip__picture {
+  width: 3.5rem;
+  height: 3.5rem;
+  object-fit: contain;
+  image-rendering: pixelated;
+  background: repeating-conic-gradient(
+      var(--wuik-color-surface-raised) 0 25%,
+      var(--wuik-color-surface) 0 50%
+    )
+    0 0 / 8px 8px;
+}
+
+.frame-strip__time {
+  font-variant-numeric: tabular-nums;
+  font-size: var(--wuik-font-size-sm);
+}
+
+.frame-strip__loop {
+  position: absolute;
+  top: 0;
+  right: 2px;
+  color: var(--wuik-color-accent, currentColor);
+}
+
+.animation-editor__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr));
+  gap: var(--wuik-space-2);
+}
+
+.animation-editor__flips,
+.animation-editor__blend {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wuik-space-2);
+}

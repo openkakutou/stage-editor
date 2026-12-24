@@ -16,6 +16,11 @@ import {
   setStageDocument,
 } from "./document/stage-document-store.ts";
 import {
+  animationOf,
+  frameAtTick,
+  startTickOfFrame,
+} from "./editor/animation-edits.ts";
+import {
   type BgCtrlEditorHandle,
   controllerLabel,
   renderBgCtrlEditor,
@@ -24,6 +29,8 @@ import { controllersTargeting } from "./editor/bgctrl-model.ts";
 import { renderCharacteristicsEditor } from "./editor/characteristics-editor.ts";
 import type { ElementsEditorHandle } from "./editor/elements-editor.ts";
 import { renderElementsEditor } from "./editor/elements-editor.ts";
+import { buildFrameStrip } from "./editor/frame-strip.ts";
+import type { FrameStrip } from "./editor/frame-strip.ts";
 import { renderLayerPanel } from "./editor/layer-panel.ts";
 import type { LayerPanelHandle } from "./editor/layer-panel.ts";
 import { renderModelEditor } from "./editor/model-editor.ts";
@@ -34,6 +41,8 @@ import {
 } from "./editor/model-session.ts";
 import type { SaveExportHandle } from "./editor/save-export.ts";
 import { renderSaveExport } from "./editor/save-export.ts";
+import { createSpritePicker } from "./editor/sprite-picker.ts";
+import type { SpritePicker } from "./editor/sprite-picker.ts";
 import { renderUndoRedoControls } from "./editor/undo-redo-controls.ts";
 import { getI18n, initAppI18n, onLocaleChange, t } from "./i18n/i18n.ts";
 import { renderStageFileInput } from "./input/stage-file-input-view.ts";
@@ -159,6 +168,13 @@ export function renderApp(
   let layerPanelHandle: LayerPanelHandle | undefined;
   /** The 3D model's row is the chosen one: its fields are in the right column in place of an element's. */
   let modelSelected = false;
+  let currentSpritePicker: SpritePicker | undefined;
+  /** The frame of the chosen anim element's animation whose fields are on the right, the strip's folding, the strip built. */
+  let chosenFrame = 0;
+  let framesFolded = false;
+  let frameStrip: FrameStrip | null = null;
+  let frameStripElement: BGElement | null = null;
+  let frameStripFocusPending = false;
   /** The panel of the BG controllers; its own edits do not build it again (a rebuild on a blur would take the focus away). */
   let bgCtrlHandle: BgCtrlEditorHandle | undefined;
   let bgCtrlEditing = false;
@@ -296,6 +312,13 @@ export function renderApp(
   bgCtrlFormContainer.hidden = true;
   const previewContainer = document.createElement("div");
   previewContainer.className = "workspace__stage";
+  // The frames of the chosen anim element's animation, under the stage.
+  const frameStripContainer = document.createElement("div");
+  frameStripContainer.className = "workspace__frames";
+  frameStripContainer.hidden = true;
+  const stageColumn = document.createElement("div");
+  stageColumn.className = "workspace__stage-column";
+  stageColumn.append(previewContainer, frameStripContainer);
   const characteristicsContainer = document.createElement("div");
   const elementsContainer = document.createElement("div");
   const modelEditorContainer = document.createElement("div");
@@ -371,6 +394,7 @@ export function renderApp(
         }));
         place(moved);
         showUnsavedState();
+        rerenderElements?.();
         previewHandle?.refresh();
       },
       commit() {
@@ -388,6 +412,159 @@ export function renderApp(
       cancel() {
         place(none());
         showUnsavedState();
+        rerenderElements?.();
+        previewHandle?.refresh();
+      },
+    };
+  }
+
+  /** The anim element the strip shows: the only one chosen, outside the Controllers tab and the model. */
+  function stripElement(): BGElement | null {
+    if (controllersTabActive || modelSelected) return null;
+    if (selectedElements.size !== 1) return null;
+    const [only] = [...selectedElements];
+    if (only === undefined || only.type !== "anim") return null;
+    return only;
+  }
+
+  /** Builds the strip again for the chosen element (or takes it away). */
+  function renderStrip(): void {
+    const doc = getStageDocument();
+    const element = stripElement();
+    // A strip built again in the same task (a choice, then an edit) keeps the focus it had.
+    const hadFocus =
+      frameStripFocusPending ||
+      frameStripContainer.contains(document.activeElement);
+    frameStripFocusPending = hadFocus;
+    if (hadFocus) {
+      queueMicrotask(() => {
+        frameStripFocusPending = false;
+      });
+    }
+    frameStrip = null;
+    frameStripElement = element;
+    if (doc === null || element === null) {
+      frameStripContainer.replaceChildren();
+      frameStripContainer.hidden = true;
+      return;
+    }
+    const animation = animationOf(doc.stage, element.actionNumber);
+    if (animation !== undefined) {
+      chosenFrame = Math.min(chosenFrame, animation.frames.length - 1);
+      chosenFrame = Math.max(chosenFrame, 0);
+    }
+    frameStrip = buildFrameStrip({
+      stage: doc.stage,
+      element,
+      picker: currentSpritePicker,
+      chosen: chosenFrame,
+      folded: framesFolded,
+      restoreFocus: hadFocus,
+      onChoose: chooseFrame,
+      onFold: (folded) => {
+        framesFolded = folded;
+        renderStrip();
+      },
+      onChange: handleEditCommand,
+      changed: animationChanged,
+    });
+    frameStripContainer.replaceChildren(
+      ...(frameStrip ? [frameStrip.element] : []),
+    );
+    frameStripContainer.hidden = frameStrip === null;
+    showCurrentFrame(lastTick);
+  }
+
+  let lastTick = 0;
+
+  /** Marks, in the strip, the frame the stage shows at `tick`. */
+  function showCurrentFrame(tick: number): void {
+    lastTick = tick;
+    const doc = getStageDocument();
+    if (doc === null || frameStripElement === null || frameStrip === null)
+      return;
+    const animation = animationOf(doc.stage, frameStripElement.actionNumber);
+    frameStrip.setCurrent(
+      animation === undefined ? null : frameAtTick(animation, tick),
+    );
+  }
+
+  /** The user chose a frame: its fields show, and the stage goes to the tick the frame starts at. */
+  function chooseFrame(index: number): void {
+    const doc = getStageDocument();
+    const element = stripElement();
+    chosenFrame = index;
+    if (doc !== null && element !== null) {
+      const animation = animationOf(doc.stage, element.actionNumber);
+      if (animation !== undefined) {
+        previewHandle?.seek(startTickOfFrame(animation, index));
+      }
+    }
+    renderStrip();
+    rerenderElements?.();
+  }
+
+  /** An animation was edited, undone or redone: everything that shows it follows. */
+  function animationChanged(): void {
+    documentChanged();
+    renderStrip();
+    rerenderElements?.();
+  }
+
+  /**
+   * Moves the offset of the chosen frame of the chosen anim element's
+   * animation (a drag with Alt on the stage), as `beginElementMove` moves a
+   * start: shown at once, one step on release, none when cancelled.
+   */
+  function beginFrameOffset(
+    stageData: StageData,
+    indices: readonly number[],
+  ): ElementDragSession | null {
+    const element = stripElement();
+    const [index] = indices;
+    if (element === null || indices.length !== 1 || index === undefined) {
+      return null;
+    }
+    if ((stageData.elements ?? [])[index] !== element) return null;
+    const animation = animationOf(stageData, element.actionNumber);
+    const frame = animation?.frames[chosenFrame];
+    if (frame === undefined) return null;
+    const startX = frame.offsetX ?? 0;
+    const startY = frame.offsetY ?? 0;
+    let dx = 0;
+    let dy = 0;
+    const place = (moveX: number, moveY: number): void => {
+      frame.offsetX = startX + moveX;
+      frame.offsetY = startY + moveY;
+    };
+    return {
+      move(moves) {
+        dx = moves[0]?.dx ?? 0;
+        dy = moves[0]?.dy ?? 0;
+        place(dx, dy);
+        showUnsavedState();
+        rerenderElements?.();
+        previewHandle?.refresh();
+      },
+      commit() {
+        const finalX = dx;
+        const finalY = dy;
+        if (finalX === 0 && finalY === 0) return;
+        handleEditCommand({
+          do: () => {
+            place(finalX, finalY);
+            animationChanged();
+          },
+          undo: () => {
+            place(0, 0);
+            animationChanged();
+          },
+        });
+      },
+      cancel() {
+        place(0, 0);
+        showUnsavedState();
+        rerenderElements?.();
         previewHandle?.refresh();
       },
     };
@@ -519,6 +696,16 @@ export function renderApp(
     let spriteGroups: SpriteGroup[] | null =
       spriteSheetBytes === null ? [] : null;
 
+    // Sprites are chosen among thumbnails, with the sheet this stage came with.
+    const spritePicker = createSpritePicker({
+      getSheet: () => {
+        if (spriteSheetBytes === null || spriteGroups === null) return null;
+        return { sffBytes: spriteSheetBytes, spriteGroups };
+      },
+    });
+
+    currentSpritePicker = spritePicker;
+
     rerenderElements = () => {
       elementsHandle = renderElementsEditor(
         elementsContainer,
@@ -526,6 +713,9 @@ export function renderApp(
         spriteGroups,
         {
           selectedElements,
+          spritePicker,
+          animationFrame: chosenFrame,
+          onAnimationChange: animationChanged,
           onSelectionChange: () => {
             layerPanelHandle?.setSelection(
               layerSelection(doc.stage.elements ?? []),
@@ -566,6 +756,8 @@ export function renderApp(
 
     selectionChanged = () => {
       layerPanelHandle?.setSelection(layerSelection(doc.stage.elements ?? []));
+      chosenFrame = 0;
+      renderStrip();
       showFields();
       showOutlines();
       rerenderElements?.();
@@ -599,7 +791,10 @@ export function renderApp(
         model: modelSession,
         elementDrag: {
           selected: () => selectedIndices(doc.stage.elements ?? []),
-          begin: (indices) => beginElementMove(doc.stage, indices),
+          begin: (indices, offset) => {
+            if (offset) return beginFrameOffset(doc.stage, indices);
+            return beginElementMove(doc.stage, indices);
+          },
           nudge: (moves) => {
             const session = beginElementMove(
               doc.stage,
@@ -609,6 +804,7 @@ export function renderApp(
             session?.commit();
           },
         },
+        onTick: showCurrentFrame,
         onOpenModelSection: selectModel,
         onSelect: (index) => {
           modelSelected = false;
@@ -833,7 +1029,7 @@ export function renderApp(
     bgCtrlFormContainer,
   );
   modelEditorContainer.hidden = true;
-  workspace.append(side, previewContainer, fieldsColumn);
+  workspace.append(side, stageColumn, fieldsColumn);
   main.append(launchContainer, workspace);
   shell.appendChild(main);
 
@@ -846,6 +1042,7 @@ export function renderApp(
   tabs.addEventListener("wuik-tab-change", (event) => {
     const { index } = (event as CustomEvent<{ index: number }>).detail;
     controllersTabActive = sections[index]?.key === "controllers";
+    renderStrip();
     showFields();
     showOutlines();
   });

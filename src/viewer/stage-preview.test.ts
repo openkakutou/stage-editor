@@ -1352,7 +1352,7 @@ describe("renderStagePreview — dragging an element on the stage (backlog item 
     moveTo(20.4, 13.6);
     up();
 
-    expect(host.begin).toHaveBeenCalledWith([0]);
+    expect(host.begin).toHaveBeenCalledWith([0], false);
     expect(session.move.mock.calls.at(0)?.[0]).toEqual([
       { index: 0, dx: 10, dy: 7 },
     ]);
@@ -1493,5 +1493,81 @@ describe("renderStagePreview — dragging an element on the stage (backlog item 
     expect(session.move.mock.calls.at(-1)?.[0]).toEqual([
       { index: 0, dx: 10, dy: 0 },
     ]);
+  });
+});
+
+describe("renderStagePreview — frames of an animation (backlog item 023)", () => {
+  it("seeks to a tick: the tick shows, the drawing is asked at it, a playing preview pauses, and the caller is told", async () => {
+    const { options } = fakes();
+    const onTick = vi.fn();
+    const root = document.createElement("div");
+    const preview = renderStagePreview(
+      root,
+      zoomingStage([element()]),
+      new Uint8Array(1),
+      {
+        ...options,
+        onTick,
+      },
+    );
+    await preview.idle();
+
+    control(root, /^Play$/).click();
+    preview.seek(12);
+    await preview.idle();
+
+    expect(root.querySelector(".stage-preview__tick")?.textContent).toBe(
+      "Tick 12",
+    );
+    expect(
+      (
+        options.drawStage as unknown as { mock: { calls: unknown[][] } }
+      ).mock.calls.at(-1)?.[1],
+    ).toBe(12);
+    expect(onTick).toHaveBeenLastCalledWith(12);
+    expect(control(root, /^Play$/)).toBeDefined();
+  });
+
+  it("starts a drag of the offset, not of the element, when Alt is held on the press", async () => {
+    const { options } = fakes();
+    const session = { move: vi.fn(), commit: vi.fn(), cancel: vi.fn() };
+    const begin = vi.fn(() => session);
+    const root = document.createElement("div");
+    document.body.append(root);
+    const preview = renderStagePreview(
+      root,
+      stage([element()]),
+      new Uint8Array(1),
+      {
+        ...options,
+        elementDrag: { selected: () => [0], begin, nudge: vi.fn() },
+      },
+    );
+    await preview.idle();
+    const canvas = root.querySelector("canvas") as HTMLCanvasElement;
+    canvas.getBoundingClientRect = () =>
+      ({
+        left: 0,
+        top: 0,
+        width: canvas.width,
+        height: canvas.height,
+      }) as DOMRect;
+    const stack = root.querySelector(".stage-preview__stack") as HTMLElement;
+
+    stack.dispatchEvent(
+      new MouseEvent("pointerdown", {
+        clientX: 8,
+        clientY: 4,
+        bubbles: true,
+        button: 0,
+        altKey: true,
+      }),
+    );
+    window.dispatchEvent(
+      new MouseEvent("pointermove", { clientX: 30, clientY: 4 }),
+    );
+    window.dispatchEvent(new MouseEvent("pointerup"));
+
+    expect(begin).toHaveBeenCalledWith([0], true);
   });
 });

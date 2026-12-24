@@ -30,7 +30,7 @@ npm update
 Download a specific version of the `stage` library's WebAssembly build (needed to load or save a stage):
 
 ```sh
-npm run wasm:download -- v0.34.0
+npm run wasm:download -- v0.35.0
 ```
 
 The desktop app needs no Node.js. Download the build for your system from the [latest release](https://github.com/openkakutou/stage-editor/releases/latest): `stage-editor-windows-amd64.zip`, `stage-editor-macos-arm64.zip` (Apple silicon), `stage-editor-macos-amd64.zip` (Intel Mac) or `stage-editor-linux-amd64.tar.gz`. Builds are not signed yet, so macOS and Windows may warn on first launch.

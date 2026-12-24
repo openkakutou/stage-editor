@@ -89,6 +89,8 @@ export interface StagePreviewOptions {
   elementDrag?: ElementDragHost;
   /** Called with the element index when the user clicks an element on the stage. */
   onSelect?: (index: number) => void;
+  /** Called with the tick the preview is on, after each change of it (playing, a step, a reset, a seek). */
+  onTick?: (tick: number) => void;
   /** Opens the section where a 3D stage's model file is chosen, when the folder did not give it. */
   onOpenModelSection?: () => void;
 }
@@ -129,8 +131,8 @@ export interface ElementDragSession {
 export interface ElementDragHost {
   /** The indices of the selected elements: a press inside the box of one of them drags them all, the arrow keys move them. */
   selected(): number[];
-  /** Starts moving them, `null` when they cannot be moved. */
-  begin(indices: readonly number[]): ElementDragSession | null;
+  /** Starts moving them (with `offset`, a press with Alt: the offset of the chosen animation frame, not the element's start), `null` when they cannot be moved. */
+  begin(indices: readonly number[], offset: boolean): ElementDragSession | null;
   /** Moves them by `moves` in one step (an arrow key). */
   nudge(moves: readonly ElementMove[]): void;
 }
@@ -146,6 +148,8 @@ export interface StagePreviewHandle {
   /** Shows the line of a camera bound (the camera goes to it) while its field is edited; `null` takes it away. */
   showBound(side: BoundSide | null): void;
   setVisibility(visibility: LayerVisibility): void;
+  /** Goes to a tick and draws it (a playing preview pauses): where the chosen frame of an animation is. */
+  seek(tick: number): void;
   /** Resolves when every draw asked for so far is on the canvas. */
   idle(): Promise<void>;
   dispose(): void;
@@ -418,9 +422,11 @@ export function renderStagePreview(
   }
 
   function showTick(): void {
+    const tick = Math.floor(playback.elapsedTicksExact);
     tickLabel.textContent = t("stagePreview.tick", "Tick {{tick}}", {
-      tick: String(Math.floor(playback.elapsedTicksExact)),
+      tick: String(tick),
     });
+    options.onTick?.(tick);
   }
 
   function onFrame(timestamp: number): void {
@@ -450,21 +456,23 @@ export function renderStagePreview(
   );
   options.model?.setCamera(camera.camera());
 
+  function togglePlay(): void {
+    playing = !playing;
+    options.model?.setPlaying(playing);
+    transport.showPlaying(playing);
+    if (playing) {
+      // A resume never counts the time spent paused.
+      lastFrameTimestamp = null;
+      frameHandle = requestFrame(onFrame);
+    } else if (frameHandle !== null) {
+      cancelFrame(frameHandle);
+      frameHandle = null;
+    }
+  }
+
   const transport = buildTransportControls(
     {
-      onTogglePlay: () => {
-        playing = !playing;
-        options.model?.setPlaying(playing);
-        transport.showPlaying(playing);
-        if (playing) {
-          // A resume never counts the time spent paused.
-          lastFrameTimestamp = null;
-          frameHandle = requestFrame(onFrame);
-        } else if (frameHandle !== null) {
-          cancelFrame(frameHandle);
-          frameHandle = null;
-        }
-      },
+      onTogglePlay: togglePlay,
       onStep: () => {
         playback = stepPlayback(playback);
         options.model?.step();
@@ -637,6 +645,8 @@ export function renderStagePreview(
     indices: number[];
     session: ElementDragSession | null;
     cancelled: boolean;
+    /** The press held Alt: it moves the animation frame's offset. */
+    offset: boolean;
     last: string;
   }
   let press: Press | null = null;
@@ -676,7 +686,7 @@ export function renderStagePreview(
     const pixelsY = event.clientY - current.y;
     if (current.session === null) {
       if (Math.hypot(pixelsX, pixelsY) < DRAG_START_PIXELS) return;
-      current.session = drag?.begin(current.indices) ?? null;
+      current.session = drag?.begin(current.indices, current.offset) ?? null;
       if (current.session === null) {
         endPress();
         return;
@@ -762,6 +772,7 @@ export function renderStagePreview(
           indices,
           session: null,
           cancelled: false,
+          offset: event.altKey,
           last: "",
         };
         window.addEventListener("pointermove", onDragMove);
@@ -833,6 +844,13 @@ export function renderStagePreview(
     setSelected(index) {
       selected = index;
       if (!disposed) drawComposition(canvas, plan, selected, hasModelLayer());
+    },
+    seek(tick) {
+      if (disposed) return;
+      if (playing) togglePlay();
+      playback = { elapsedTicksExact: Math.max(0, tick) };
+      showTick();
+      schedule(false);
     },
     setVisibility(next) {
       visibility = next;

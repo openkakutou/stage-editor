@@ -60,6 +60,7 @@ import type {
   SpriteRef,
   StageData,
 } from "../wasm/types.ts";
+import { buildAnimationEditor } from "./animation-editor.ts";
 import {
   applyPositionOffset,
   applySpriteReassignment,
@@ -67,6 +68,7 @@ import {
 import type { ControllerPlace } from "./bgctrl-model.ts";
 import { controllersNamingElements } from "./bgctrl-references.ts";
 import { fieldCommand } from "./field-command.ts";
+import type { SpritePicker } from "./sprite-picker.ts";
 
 export interface ElementsEditorHandle {
   /**
@@ -93,6 +95,12 @@ export interface ElementsEditorOptions {
    * `.vibe/decisions/005-bg-element-batch-selection-model-and-scope.md`.
    */
   selectedElements?: Set<BGElement>;
+  /** Chooses a sprite among thumbnails (an element's sprite, an animation frame's); without it the sprite is a list of numbers. */
+  spritePicker?: SpritePicker;
+  /** The frame of the chosen anim element's animation whose fields are shown (chosen in the strip under the stage). */
+  animationFrame?: number;
+  /** An animation was edited, undone or redone: draw everything that shows it again (the editor alone rebuilds itself when absent). */
+  onAnimationChange?: () => void;
   /** Called after this editor changed the selection itself (add, delete, Clear selection), so the layer list can follow. */
   onSelectionChange?: () => void;
   /**
@@ -459,7 +467,18 @@ export function renderElementsEditor(
     updateSummaryText(summary, el, spriteGroups);
     const body = document.createElement("div");
     body.className = "elements-editor__body";
-    buildBody(body, el, spriteGroups, summary, rerender, onChange);
+    buildBody(
+      body,
+      el,
+      spriteGroups,
+      summary,
+      rerender,
+      onChange,
+      loadedStage,
+      options.spritePicker,
+      options.animationFrame ?? 0,
+      options.onAnimationChange,
+    );
     panel.append(summary, body);
     const controllers = buildControllersList(el, options);
     if (controllers !== null) panel.appendChild(controllers);
@@ -573,6 +592,10 @@ function buildBody(
   summary: HTMLElement,
   rerender: () => void,
   onChange: (command: Command) => void,
+  stage: StageData,
+  spritePicker: SpritePicker | undefined,
+  animationFrame: number,
+  onAnimationChange: (() => void) | undefined,
 ): void {
   // Scoped to this exact element (never just the bare field name) so a
   // quick edit to the same field on a *different* element never coalesces
@@ -626,7 +649,9 @@ function buildBody(
   body.appendChild(wrapField(t("elements.typeLabel", "Type"), typeSelect));
 
   if (el.type === "normal" || el.type === "parallax") {
-    body.appendChild(buildSpritePicker(el, spriteGroups, summary, onChange));
+    body.appendChild(
+      buildSpritePicker(el, spriteGroups, summary, onChange, spritePicker),
+    );
   }
   if (el.type === "anim") {
     body.appendChild(
@@ -640,6 +665,16 @@ function buildBody(
         onChange,
         coalesceKey("actionNumber"),
       ),
+    );
+    body.appendChild(
+      buildAnimationEditor({
+        stage,
+        element: el,
+        frame: animationFrame,
+        picker: spritePicker,
+        onChange,
+        rerender: onAnimationChange ?? rerender,
+      }),
     );
   }
 
@@ -918,6 +953,84 @@ function buildNumericField(
   return wrapper;
 }
 
+/** The element's sprite as a thumbnail, its numbers and a button that opens the picker. */
+function buildSpriteField(
+  el: BGElement,
+  spriteGroups: SpriteGroup[] | null,
+  summary: HTMLElement,
+  onChange: (command: Command) => void,
+  picker: SpritePicker,
+): HTMLElement {
+  const row = document.createElement("div");
+  row.className = "sprite-field__row";
+  row.dataset.field = "sprite";
+  const thumbnail = document.createElement("canvas");
+  thumbnail.className = "sprite-field__thumb";
+  const value = document.createElement("span");
+  value.className = "sprite-field__value";
+  const choose = document.createElement("wuik-button");
+  choose.setAttribute("variant", "secondary");
+  choose.dataset.action = "choose-sprite";
+  choose.textContent = t("picker.choose", "Choose…");
+  choose.setAttribute(
+    "aria-label",
+    t("picker.chooseFor", "Choose a sprite for {{key}}", {
+      key: t("elements.spriteReferenceLabel", "Sprite reference"),
+    }),
+  );
+  row.append(thumbnail, value, choose);
+
+  const show = (): void => {
+    const status = resolveSpriteRefStatus(el.sprite, spriteGroups);
+    if (status.kind === "valid") {
+      value.textContent = `${status.sprite.group}, ${status.sprite.image}`;
+      picker.drawThumbnail(thumbnail, status.sprite.group, status.sprite.image);
+    } else if (status.kind === "invalid") {
+      value.textContent = t(
+        "elements.invalidReferenceOption",
+        "Invalid reference: {{value}}",
+        { value: `${el.sprite.group},${el.sprite.image}` },
+      );
+    } else if (status.kind === "loading") {
+      value.textContent = t(
+        "elements.loadingSpriteSheet",
+        "Loading sprite sheet…",
+      );
+    } else {
+      value.textContent = t("elements.noneOption", "— none —");
+    }
+    thumbnail.setAttribute("width", status.kind === "valid" ? "1" : "0");
+    choose.toggleAttribute("disabled", status.kind === "loading");
+  };
+  show();
+
+  choose.addEventListener("click", () => {
+    const status = resolveSpriteRefStatus(el.sprite, spriteGroups);
+    picker.open({
+      key: t("elements.spriteReferenceLabel", "Sprite reference"),
+      current:
+        status.kind === "valid"
+          ? { group: status.sprite.group, image: status.sprite.image }
+          : null,
+      onPick: (choice) => {
+        const oldValue = spriteOf(el);
+        const chosen: SpriteRef =
+          choice === null ? { ...UNSET_SPRITE } : { ...choice };
+        // A chosen sprite is saved, 0,0 included, even for an element read without one.
+        const newValue: ElementSprite = { sprite: chosen, noSprite: false };
+        const apply = (next: ElementSprite): void => {
+          restoreSprite(el, next);
+          show();
+          updateSummaryText(summary, el, spriteGroups);
+        };
+        onChange(fieldCommand({ oldValue, newValue, apply }));
+      },
+    });
+  });
+
+  return wrapField(t("elements.spriteReferenceLabel", "Sprite reference"), row);
+}
+
 const UNSET_OPTION_VALUE = "-1,-1";
 
 function spriteRefToOptionValue(ref: SpriteRef): string {
@@ -931,7 +1044,11 @@ function buildSpritePicker(
   spriteGroups: SpriteGroup[] | null,
   summary: HTMLElement,
   onChange: (command: Command) => void,
+  picker: SpritePicker | undefined,
 ): HTMLElement {
+  if (picker !== undefined) {
+    return buildSpriteField(el, spriteGroups, summary, onChange, picker);
+  }
   const select = document.createElement("select");
   select.className = "elements-editor__input";
   select.dataset.field = "sprite";

@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-24
+
+### Added
+
+- The frames of an "anim" element's animation are a strip under the stage: one cell per frame with its picture and time, the loop's start and the frame the stage shows marked; click or arrows choose, Alt+arrows or a drag reorder, Delete removes, "+" adds after, and the strip scrolls and folds. The chosen frame's fields are on the right (sprite among thumbnails, time, offset, flips, transparency as a choice with its strengths), with the frame the loop starts at, a new animation, the other elements that play the same action named, and a missing action said with a button that creates it. Choosing a frame puts the stage on it; Alt+drag on the stage moves the frame's offset. A saved edit changes its own frame lines only (needs `stage` v0.35.0).
+- The sprite of any element is chosen among thumbnails, with a search by group and image, instead of a list of numbers.
+
+### Fixed
+
+- While an element is dragged on the stage, the fields on the right follow it.
+
 ## [0.18.0] - 2026-12-24
 
 ### Changed
@@ -176,7 +187,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The app now uses the shared OpenKakutou design system for its layout and visual style, and can load and save a stage file (background, camera, and layer data) through the underlying stage library — the on-screen file loading, editing, and save screens themselves come in later updates.
 
-[Unreleased]: https://github.com/openkakutou/stage-editor/compare/v0.18.0...HEAD
+[Unreleased]: https://github.com/openkakutou/stage-editor/compare/v0.19.0...HEAD
+[0.19.0]: https://github.com/openkakutou/stage-editor/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/openkakutou/stage-editor/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/openkakutou/stage-editor/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/openkakutou/stage-editor/compare/v0.15.0...v0.16.0
