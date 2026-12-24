@@ -71,7 +71,11 @@
     "zoomOutLabel": "Zoom arrière",
     "tensionLabel": "Tension",
     "aboveZeroRequired": "{{label}} doit être supérieur à 0.",
-    "notNegativeRequired": "{{label}} doit valoir 0 ou plus."
+    "notNegativeRequired": "{{label}} doit valoir 0 ou plus.",
+    "spriteSheetLabel": "Feuille de sprites",
+    "noSpriteSheet": "aucune pour l'instant",
+    "chooseSpriteSheet": "Choisir une feuille de sprites…",
+    "musicLabel": "Fichier de musique (à côté du .def)"
   },
   "common": {
     "numberRequired": "{{label}} doit être un nombre."
@@ -132,7 +136,15 @@
     "sectionGeneral": "Général",
     "sectionAnimation": "Animation",
     "sectionPosition": "Position",
-    "sectionDrawing": "Dessin"
+    "sectionDrawing": "Dessin",
+    "sectionMotion": "Mouvement",
+    "velocityLabel": "Vitesse par tick",
+    "sineLabel": "Sinus sur {{axis}}",
+    "sineRadius": "Rayon",
+    "sineLoop": "Ticks",
+    "sinePhase": "Phase du sinus sur {{axis}} (degrés)",
+    "sinePhaseShort": "Phase (°)",
+    "placedNote": "Placé en {{x}}, {{y}} : déplacez-le."
   },
   "model": {
     "modelPlacementHeading": "Placement du modèle 3D",
@@ -185,7 +197,7 @@
   },
   "saveExport": {
     "saving": "Enregistrement…",
-    "saved": "{{fileName}} enregistré.",
+    "saved": "{{fileName}} enregistré. Placez le fichier de sprites, la musique et le modèle dans le même dossier que le .def.",
     "lostSections": "sections : {{names}}",
     "lostKeys": "clés : {{count}}",
     "lostComments": "commentaires : {{count}}",
@@ -193,7 +205,8 @@
     "failed": "Le fichier n'a pas été enregistré. La bibliothèque de stage dit : {{message}}",
     "lossHeading": "Ce fichier va perdre du contenu",
     "lossConfirmLabel": "Enregistrer quand même",
-    "lossCancelLabel": "Annuler"
+    "lossCancelLabel": "Annuler",
+    "savedInFolder": "{{fileName}} enregistré dans son dossier."
   },
   "shortcuts": {
     "heading": "Raccourcis clavier"
@@ -405,6 +418,7 @@
     "stripCell": "Image {{n}}, {{time}} ticks",
     "loopMark": "La boucle commence ici",
     "stripHelp": "Flèches : choisir, Alt+flèches : déplacer, Suppr : retirer. Alt+glisser sur le stage déplace le décalage de l'image.",
-    "stripHelpLabel": "Aide : images"
+    "stripHelpLabel": "Aide : images",
+    "offset": "Décalage"
   }
 }

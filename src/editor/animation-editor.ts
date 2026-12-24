@@ -10,6 +10,8 @@ import type {
   BGAnimFrame,
   BGAnimation,
   BGElement,
+  SpriteGroup,
+  SpriteRef,
   StageData,
 } from "../wasm/types.ts";
 import {
@@ -32,6 +34,13 @@ import {
   parseFrameBlend,
 } from "./frame-blend.ts";
 import type { SpritePicker } from "./sprite-picker.ts";
+import {
+  findSprite,
+  hasNoStart,
+  notePlaced,
+  placedNote,
+  startToSeeSprite,
+} from "./sprite-placement.ts";
 
 export interface AnimationEditorOptions {
   stage: StageData;
@@ -40,6 +49,8 @@ export interface AnimationEditorOptions {
   frame: number;
   /** Chooses a sprite among thumbnails and paints thumbnails; without it a frame's sprite is two numbers. */
   picker?: SpritePicker;
+  /** The stage's sprites, to place a layer that gets its first sprite. */
+  spriteGroups?: SpriteGroup[] | null;
   onChange(command: Command): void;
   /** Builds the editor again: called after every edit and undo. */
   rerender(): void;
@@ -166,25 +177,8 @@ export function buildAnimationEditor(
             draft.time = v;
           }),
       ),
-      numberField(
-        "frame-x",
-        t("animation.offsetX", "Offset X"),
-        frame.offsetX ?? 0,
-        (v) =>
-          editFrame((draft) => {
-            draft.offsetX = v;
-          }),
-      ),
-      numberField(
-        "frame-y",
-        t("animation.offsetY", "Offset Y"),
-        frame.offsetY ?? 0,
-        (v) =>
-          editFrame((draft) => {
-            draft.offsetY = v;
-          }),
-      ),
     );
+    grid.appendChild(offsetPair());
     root.appendChild(grid);
     root.appendChild(flips());
     root.appendChild(blendFields());
@@ -257,6 +251,46 @@ export function buildAnimationEditor(
     return button;
   }
 
+  /** The sprite of the frame; the first frame of a layer with no start also places the layer, in the same undo step. */
+  function pickFrameSprite(choice: SpriteRef | null): void {
+    const chosen = choice ?? { group: -1, image: -1 };
+    const found = findSprite(options.spriteGroups ?? null, chosen);
+    if (index !== 0 || found === undefined || !hasNoStart(element)) {
+      editFrame((draft) => {
+        draft.sprite = chosen;
+      });
+      return;
+    }
+    const height =
+      stage.bgDef.localCoordHeight > 0 ? stage.bgDef.localCoordHeight : 240;
+    const spot = startToSeeSprite(found, height);
+    const before = { x: element.startX ?? 0, y: element.startY ?? 0 };
+    const place = (at: { x: number; y: number }): void => {
+      element.startX = at.x;
+      element.startY = at.y;
+    };
+    notePlaced(element, spot);
+    editAnimation(
+      stage,
+      number,
+      (command) =>
+        options.onChange({
+          do: () => {
+            place(spot);
+            command.do();
+          },
+          undo: () => {
+            place(before);
+            command.undo();
+          },
+        }),
+      options.rerender,
+      (draft) => {
+        draft.frames[index].sprite = chosen;
+      },
+    );
+  }
+
   function spriteCell(): HTMLElement {
     const cell = document.createElement("div");
     cell.className = "sprite-field__row";
@@ -279,15 +313,43 @@ export function buildAnimationEditor(
       picker?.open({
         key,
         current: frame.sprite.group < 0 ? null : { ...frame.sprite },
-        onPick: (choice) =>
-          editFrame((draft) => {
-            draft.sprite = choice ?? { group: -1, image: -1 };
-          }),
+        onPick: (choice) => pickFrameSprite(choice),
       }),
     );
     cell.append(thumbnail, value, choose);
+    const note = index === 0 ? placedNote(element) : null;
+    if (note !== null) cell.append(note);
     picker?.drawThumbnail(thumbnail, frame.sprite.group, frame.sprite.image);
     return cell;
+  }
+
+  /** The frame's offset: two boxes on one row with one name, the kit's `wuik-field-pair`. */
+  function offsetPair(): HTMLElement {
+    const label = t("animation.offset", "Offset");
+    const host = document.createElement("wuik-field-pair");
+    host.setAttribute("label", label);
+    host.setAttribute("first-label", "X");
+    host.setAttribute("second-label", "Y");
+    host.setAttribute("step", "1");
+    host.setAttribute("first", String(frame.offsetX ?? 0));
+    host.setAttribute("second", String(frame.offsetY ?? 0));
+    host.dataset.field = "frame-offset";
+    host.addEventListener("wuik-change", (event) => {
+      const detail = (event as CustomEvent<{ first: string; second: string }>)
+        .detail;
+      const x = Number.parseInt(detail.first, 10);
+      const y = Number.parseInt(detail.second, 10);
+      if (Number.isNaN(x) || Number.isNaN(y)) {
+        host.setAttribute("first", String(frame.offsetX ?? 0));
+        host.setAttribute("second", String(frame.offsetY ?? 0));
+        return;
+      }
+      editFrame((draft) => {
+        draft.offsetX = x;
+        draft.offsetY = y;
+      });
+    });
+    return host;
   }
 
   function flips(): HTMLElement {

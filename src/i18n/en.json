@@ -71,7 +71,11 @@
     "zoomOutLabel": "Zoom Out",
     "tensionLabel": "Tension",
     "aboveZeroRequired": "{{label}} must be above 0.",
-    "notNegativeRequired": "{{label}} must be 0 or more."
+    "notNegativeRequired": "{{label}} must be 0 or more.",
+    "spriteSheetLabel": "Sprite sheet",
+    "noSpriteSheet": "none yet",
+    "chooseSpriteSheet": "Choose a sprite sheet…",
+    "musicLabel": "Music file (next to the .def)"
   },
   "common": {
     "numberRequired": "{{label}} must be a number."
@@ -132,7 +136,15 @@
     "sectionGeneral": "General",
     "sectionAnimation": "Animation",
     "sectionPosition": "Position",
-    "sectionDrawing": "Drawing"
+    "sectionDrawing": "Drawing",
+    "sectionMotion": "Motion",
+    "velocityLabel": "Velocity per tick",
+    "sineLabel": "Sine on {{axis}}",
+    "sineRadius": "Radius",
+    "sineLoop": "Ticks",
+    "sinePhase": "Phase of the sine on {{axis}} (degrees)",
+    "sinePhaseShort": "Phase (°)",
+    "placedNote": "Placed at {{x}}, {{y}}: drag it."
   },
   "model": {
     "modelPlacementHeading": "3D Model Placement",
@@ -185,7 +197,7 @@
   },
   "saveExport": {
     "saving": "Saving…",
-    "saved": "Saved {{fileName}}.",
+    "saved": "Saved {{fileName}}. Put the sprite file, the music and the model in the same folder as the .def.",
     "lostSections": "sections: {{names}}",
     "lostKeys": "keys: {{count}}",
     "lostComments": "comments: {{count}}",
@@ -193,7 +205,8 @@
     "failed": "The file was not saved. The stage library says: {{message}}",
     "lossHeading": "This file will lose content",
     "lossConfirmLabel": "Save anyway",
-    "lossCancelLabel": "Cancel"
+    "lossCancelLabel": "Cancel",
+    "savedInFolder": "Saved {{fileName}} in its folder."
   },
   "shortcuts": {
     "heading": "Keyboard Shortcuts"
@@ -405,6 +418,7 @@
     "stripCell": "Frame {{n}}, {{time}} ticks",
     "loopMark": "The loop starts here",
     "stripHelp": "Arrows choose, Alt+arrows move, Delete removes. Alt+drag on the stage moves the frame's offset.",
-    "stripHelpLabel": "Help: frames"
+    "stripHelpLabel": "Help: frames",
+    "offset": "Offset"
   }
 }

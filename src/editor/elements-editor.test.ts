@@ -1,6 +1,9 @@
 import { CommandStack } from "@openkakutou/web-ui-kit";
+import "@openkakutou/web-ui-kit";
 import { describe, expect, it, vi } from "vitest";
 import { initAppI18n } from "../i18n/i18n.ts";
+import { commitKitField } from "../test-support/kit-fields.ts";
+import { openSection } from "../test-support/sections.ts";
 import type { BGElement, SpriteGroup, StageData } from "../wasm/types.ts";
 import {
   defaultReflection,
@@ -1077,5 +1080,222 @@ describe("renderElementsEditor — the element's id and its controllers (backlog
     });
 
     expect(root.querySelector(".elements-editor__controllers")).toBeNull();
+  });
+});
+
+describe("renderElementsEditor — the movement of an element (backlog item 026)", () => {
+  function mountMotion(overrides: Partial<BGElement> = {}) {
+    const root = document.createElement("div");
+    const stage = stageWith([element({ name: "sky", ...overrides })]);
+    const history = new CommandStack();
+    renderElementsEditor(root, stage, oneSpriteGroup, {
+      selectedElements: pick(stage, 0),
+      onChange: (command) => history.push(command),
+    });
+    const pair = (field: string) =>
+      root.querySelector(`[data-field="${field}"]`) as HTMLElement;
+    openSection(root, "motion");
+    const change = (field: string, first: string, second: string) =>
+      pair(field).dispatchEvent(
+        new CustomEvent("wuik-change", {
+          detail: { first, second },
+          bubbles: true,
+        }),
+      );
+    return { root, stage, history, pair, change };
+  }
+
+  it("has a Motion section, folded, holding the velocity and one sine per axis", () => {
+    const closed = document.createElement("div");
+    const closedStage = stageWith([element({ name: "sky" })]);
+    renderElementsEditor(closed, closedStage, oneSpriteGroup, {
+      selectedElements: pick(closedStage, 0),
+    });
+    expect(
+      closed.querySelector<HTMLDetailsElement>('[data-section="motion"]')?.open,
+    ).toBe(false);
+    // Built when the section is first opened, not before.
+    expect(closed.querySelector('[data-field="velocity"]')).toBeNull();
+
+    const { pair } = mountMotion();
+    expect(pair("velocity").getAttribute("label")).toBe("Velocity per tick");
+    expect(pair("sin.x")).not.toBeNull();
+    expect(pair("sin.y")).not.toBeNull();
+  });
+
+  it("edits the velocity as one undo step", () => {
+    const { stage, history, change } = mountMotion({
+      velocityX: 1,
+      velocityY: 0,
+    });
+
+    change("velocity", "2.5", "-1");
+
+    expect(stage.elements?.[0]).toMatchObject({
+      velocityX: 2.5,
+      velocityY: -1,
+    });
+    history.undo();
+    expect(stage.elements?.[0]).toMatchObject({ velocityX: 1, velocityY: 0 });
+  });
+
+  it("edits a sine's radius and ticks, and its phase, and takes the sine away when all three are zero", () => {
+    const { root, stage, history, change } = mountMotion();
+
+    change("sin.x", "12", "120");
+    expect(stage.elements?.[0]?.sinX).toEqual({
+      radius: 12,
+      loopTime: 120,
+      phase: 0,
+    });
+    const phase = root.querySelector(
+      '[data-field="sin.x.phase"]',
+    ) as HTMLElement;
+    commitKitField(phase, "90");
+    expect(stage.elements?.[0]?.sinX).toEqual({
+      radius: 12,
+      loopTime: 120,
+      phase: 90,
+    });
+    commitKitField(phase, "0");
+    change("sin.x", "0", "0");
+    expect(stage.elements?.[0]?.sinX).toBeNull();
+
+    // Edits of one field in quick succession are one history step.
+    history.undo();
+    expect(stage.elements?.[0]?.sinX).toBeNull();
+  });
+
+  it("says a value that is not a number and changes nothing", () => {
+    const { stage, history, pair, change } = mountMotion();
+
+    change("velocity", "abc", "1");
+
+    expect(pair("velocity").getAttribute("error")).toMatch(/number/i);
+    expect(stage.elements?.[0]?.velocityX ?? 0).toBe(0);
+    expect(history.canUndo).toBe(false);
+  });
+});
+
+describe("renderElementsEditor — what a structural rebuild keeps (found making a stage by hand)", () => {
+  it("keeps the thumbnail sprite field and the frame of the animation after the editor builds itself again (a type switch)", () => {
+    const root = document.createElement("div");
+    const stage = stageWith([element({ name: "sky", type: "normal" })]);
+    const picker = { open: vi.fn(), drawThumbnail: vi.fn() };
+    renderElementsEditor(root, stage, oneSpriteGroup, {
+      selectedElements: pick(stage, 0),
+      spritePicker: picker,
+      animationFrame: 2,
+      onChange: (command) => command.do(),
+    });
+    expect(root.querySelector('[data-action="choose-sprite"]')).not.toBeNull();
+
+    typeInto(root, "type", "parallax", "change");
+
+    // Still the thumbnail and the picker, not the plain list of numbers.
+    expect(root.querySelector('[data-action="choose-sprite"]')).not.toBeNull();
+    expect(root.querySelector('select[data-field="sprite"]')).toBeNull();
+  });
+});
+
+describe("renderElementsEditor — a layer is seen as soon as its sprite is chosen (found making a stage by hand)", () => {
+  function mountChoosing(start: { startX: number; startY: number }) {
+    const root = document.createElement("div");
+    const stage = stageWith([
+      element({
+        name: "wall",
+        type: "normal",
+        sprite: { group: -1, image: -1 },
+        ...start,
+      }),
+    ]);
+    let onPick: (choice: { group: number; image: number } | null) => void =
+      () => {};
+    const picker = {
+      open: vi.fn((request: { onPick: typeof onPick }) => {
+        onPick = request.onPick;
+      }),
+      drawThumbnail: vi.fn(),
+    };
+    const history = new CommandStack();
+    renderElementsEditor(root, stage, oneSpriteGroup, {
+      selectedElements: pick(stage, 0),
+      spritePicker: picker,
+      onChange: (command) => history.push(command),
+    });
+    (
+      root.querySelector('[data-action="choose-sprite"]') as HTMLElement
+    ).click();
+    return {
+      root,
+      stage,
+      history,
+      choose: (g: number, i: number) => onPick({ group: g, image: i }),
+    };
+  }
+
+  it("places a layer whose start was never touched: centred across, its lower edge at the bottom of the view, and says so", () => {
+    const { root, stage, choose } = mountChoosing({ startX: 0, startY: 0 });
+
+    choose(0, 0);
+
+    // 57 x 103 with its axis at the sprite's own axis; view 320 x 240.
+    const sprite = oneSpriteGroup[0]?.sprites[0];
+    const el = stage.elements?.[0];
+    expect(el?.startX).toBe(Math.round((sprite?.axisX ?? 0) - 57 / 2));
+    expect(el?.startY).toBe(240 - 103 + (sprite?.axisY ?? 0));
+    expect(root.querySelector(".sprite-field__placed")?.textContent).toContain(
+      `${el?.startX}, ${el?.startY}`,
+    );
+  });
+
+  it("is one undo step with the sprite's choice", () => {
+    const { stage, history, choose } = mountChoosing({ startX: 0, startY: 0 });
+
+    choose(0, 0);
+    history.undo();
+
+    const el = stage.elements?.[0];
+    expect([el?.startX, el?.startY]).toEqual([0, 0]);
+    expect(el?.sprite).toEqual({ group: -1, image: -1 });
+    expect(history.canUndo).toBe(false);
+  });
+
+  it("never moves a start the user gave", () => {
+    const { stage, choose } = mountChoosing({ startX: 5, startY: 0 });
+
+    choose(0, 0);
+
+    expect([stage.elements?.[0]?.startX, stage.elements?.[0]?.startY]).toEqual([
+      5, 0,
+    ]);
+  });
+});
+
+describe("renderElementsEditor — a start moved elsewhere is shown without building the editor again (the editor was felt slow)", () => {
+  it("shows the new start in the same fields and the summary, and keeps the fields it had", () => {
+    const root = document.createElement("div");
+    const stage = stageWith([element({ name: "sky", type: "normal" })]);
+    const handle = renderElementsEditor(root, stage, oneSpriteGroup, {
+      selectedElements: pick(stage, 0),
+    });
+    const startX = root.querySelector('[data-field="startX"]');
+    const rebuilt = vi.spyOn(root, "replaceChildren");
+
+    const sky = stage.elements?.[0];
+    if (sky === undefined) throw new Error("no element");
+    sky.startX = 12;
+    sky.startY = -7;
+    handle?.refreshPosition();
+
+    expect(root.querySelector('[data-field="startX"]')).toBe(startX);
+    expect((startX as HTMLInputElement).value).toBe("12");
+    expect(
+      (root.querySelector('[data-field="startY"]') as HTMLInputElement).value,
+    ).toBe("-7");
+    expect(
+      root.querySelector(".elements-editor__summary")?.textContent,
+    ).toContain("(12, -7)");
+    expect(rebuilt).not.toHaveBeenCalled();
   });
 });

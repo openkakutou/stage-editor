@@ -279,7 +279,7 @@ describe("renderSaveExport — live locale switching (backlog item 010)", () => 
     handle.triggerSaveExport();
     await vi.waitFor(() => {
       expect(root.querySelector(".save-export__status")?.textContent).toBe(
-        "Saved arena.def.",
+        "Saved arena.def. Put the sprite file, the music and the model in the same folder as the .def.",
       );
     });
 
@@ -287,7 +287,7 @@ describe("renderSaveExport — live locale switching (backlog item 010)", () => 
 
     expect(handle.button.textContent).toBe("Enregistrer");
     expect(root.querySelector(".save-export__status")?.textContent).toBe(
-      "arena.def enregistré.",
+      "arena.def enregistré. Placez le fichier de sprites, la musique et le modèle dans le même dossier que le .def.",
     );
 
     handle.unsubscribeLocale();
@@ -419,5 +419,73 @@ describe("renderSaveExport, a save that fails in the module", () => {
         "out of memory",
       );
     });
+  });
+});
+
+describe("renderSaveExport, in a browser that can write into a folder", () => {
+  it("writes the .def, the sprite sheet and the model side by side, and downloads nothing", async () => {
+    const root = document.createElement("div");
+    const defBytes = new TextEncoder().encode("[Info]\nname = Edited\n");
+    const sheet = new Uint8Array([1, 2, 3]);
+    const model = new Uint8Array([9]);
+    const doc = document_({
+      fileName: "arena.def",
+      sffFileName: "arena.sff",
+      sffBytes: sheet,
+      modelBytes: model,
+    });
+    doc.stage.bgDef.modelFile = "models/arena.glb";
+    const writeToFolder = vi.fn().mockResolvedValue(true);
+    const triggerDownload = vi.fn();
+
+    renderSaveExport(root, {
+      getStageDocument: () => doc,
+      saveStage: vi
+        .fn()
+        .mockResolvedValue({ ok: true, bytes: defBytes } as SaveResult),
+      canWriteToFolder: () => true,
+      writeToFolder,
+      triggerDownload,
+    });
+    root
+      .querySelector<HTMLElement>('[data-action="save-export"]')
+      ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await vi.waitFor(() => expect(writeToFolder).toHaveBeenCalled());
+
+    expect(writeToFolder.mock.calls[0][0]).toEqual([
+      { name: "arena.def", bytes: defBytes },
+      { name: "arena.sff", bytes: sheet },
+      { name: "models/arena.glb", bytes: model },
+    ]);
+    expect(triggerDownload).not.toHaveBeenCalled();
+    await vi.waitFor(() =>
+      expect(root.querySelector(".save-export__status")?.textContent).toBe(
+        "Saved arena.def in its folder.",
+      ),
+    );
+  });
+
+  it("changes nothing when the folder is not chosen", async () => {
+    const root = document.createElement("div");
+    const markStageDocumentSaved = vi.fn();
+
+    renderSaveExport(root, {
+      getStageDocument: () => document_(),
+      saveStage: vi.fn().mockResolvedValue({
+        ok: true,
+        bytes: new Uint8Array([1]),
+      } as SaveResult),
+      canWriteToFolder: () => true,
+      writeToFolder: vi.fn().mockResolvedValue(false),
+      confirmLoss: () => true,
+      markStageDocumentSaved,
+    });
+    root
+      .querySelector<HTMLElement>('[data-action="save-export"]')
+      ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(markStageDocumentSaved).not.toHaveBeenCalled();
+    expect(root.querySelector(".save-export__status")?.textContent).toBe("");
   });
 });

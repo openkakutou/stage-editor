@@ -2,7 +2,12 @@ import "@openkakutou/web-ui-kit";
 import { CommandStack } from "@openkakutou/web-ui-kit";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { initAppI18n } from "../i18n/i18n.ts";
-import type { BGAnimation, BGElement, StageData } from "../wasm/types.ts";
+import type {
+  BGAnimation,
+  BGElement,
+  SpriteGroup,
+  StageData,
+} from "../wasm/types.ts";
 import {
   buildAnimationEditor,
   elementsSharing,
@@ -29,10 +34,12 @@ function setup(
     elements?: BGElement[];
     picker?: SpritePicker;
     frame?: number;
+    spriteGroups?: SpriteGroup[];
   } = {},
 ) {
   const elements = options.elements ?? [anim("fire", 3)];
   const stage = {
+    bgDef: { localCoordHeight: 240 },
     elements,
     animations:
       options.animations === undefined ? { "3": fire() } : options.animations,
@@ -47,6 +54,7 @@ function setup(
         element: elements[0],
         frame: options.frame ?? 1,
         picker: options.picker,
+        spriteGroups: options.spriteGroups,
         onChange: (command) => stack.push(command),
         rerender,
       }),
@@ -96,10 +104,14 @@ describe("buildAnimationEditor: the fields of the chosen frame", () => {
   });
 
   it("edits the offset and the flips of the chosen frame", () => {
-    const { change, check, saved } = setup();
+    const { input, check, saved } = setup();
 
-    change("frame-x", "-4");
-    change("frame-y", "6");
+    input("frame-offset").dispatchEvent(
+      new CustomEvent("wuik-change", {
+        detail: { first: "-4", second: "6" },
+        bubbles: true,
+      }),
+    );
     check("frame-flip-h", true);
     check("frame-flip-v", true);
 
@@ -151,6 +163,43 @@ describe("buildAnimationEditor: the fields of the chosen frame", () => {
 
     expect(saved()?.frames[1].sprite).toEqual({ group: 5, image: 3 });
     expect(picker.drawThumbnail).toHaveBeenCalled();
+  });
+
+  it("places a layer whose start was never touched when its first frame gets a sprite, in the same undo step", () => {
+    const picker: SpritePicker = { open: vi.fn(), drawThumbnail: vi.fn() };
+    const spriteGroups = [
+      {
+        index: 5,
+        sprites: [
+          {
+            group: 5,
+            image: 3,
+            width: 100,
+            height: 60,
+            axisX: 50,
+            axisY: 60,
+            palette: 0,
+          },
+        ],
+      },
+    ];
+    const { q, saved, stack, elements } = setup({
+      picker,
+      frame: 0,
+      spriteGroups,
+    });
+
+    q('[data-action="choose-frame-sprite"]')?.click();
+    (picker.open as ReturnType<typeof vi.fn>).mock.calls[0][0].onPick({
+      group: 5,
+      image: 3,
+    });
+
+    expect(saved()?.frames[0].sprite).toEqual({ group: 5, image: 3 });
+    expect([elements[0].startX, elements[0].startY]).toEqual([0, 240]);
+    stack.undo();
+    expect([elements[0].startX ?? 0, elements[0].startY ?? 0]).toEqual([0, 0]);
+    expect(saved()?.frames[0].sprite).toEqual({ group: 0, image: 0 });
   });
 
   it("sets the frame the loop starts at", () => {

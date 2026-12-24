@@ -20,6 +20,11 @@ import {
   type WasmBridgeOptions,
   saveStage as defaultSaveStage,
 } from "../wasm/bridge.ts";
+import {
+  type FileToWrite,
+  canWriteToFolder as defaultCanWriteToFolder,
+  writeToFolder as defaultWriteToFolder,
+} from "./save-folder.ts";
 import { type LostContent, findLostContent } from "./save-loss.ts";
 
 /**
@@ -57,6 +62,10 @@ export interface SaveExportOptions {
   confirmLoss?: (message: string) => boolean | Promise<boolean>;
   /** Triggers the browser download. Defaults to the real object-URL download; injectable for testing. */
   triggerDownload?: (bytes: Uint8Array, fileName: string) => void;
+  /** Whether the browser can write into a folder, where the .def, the sprite sheet and the model are saved together. Defaults to the real check; injectable for testing. */
+  canWriteToFolder?: () => boolean;
+  /** Writes the files into a folder the user chooses once; false when none was chosen. Defaults to the real writer; injectable for testing. */
+  writeToFolder?: (files: FileToWrite[]) => Promise<boolean>;
   /** Clears unsaved-changes tracking after a successful save. Defaults to the real document store; injectable for testing. */
   markStageDocumentSaved?: () => void;
 }
@@ -125,6 +134,7 @@ type Status =
   | { kind: "idle" }
   | { kind: "saving" }
   | { kind: "saved"; fileName: string }
+  | { kind: "savedInFolder"; fileName: string }
   | { kind: "error"; message: string };
 
 /**
@@ -144,6 +154,8 @@ export function renderSaveExport(
   const getStageDocument = options.getStageDocument ?? defaultGetStageDocument;
   const saveStageFn = options.saveStage ?? defaultSaveStage;
   const triggerDownload = options.triggerDownload ?? defaultTriggerDownload;
+  const canWriteToFolder = options.canWriteToFolder ?? defaultCanWriteToFolder;
+  const writeToFolder = options.writeToFolder ?? defaultWriteToFolder;
   const confirmLoss =
     options.confirmLoss ??
     ((message: string) =>
@@ -178,6 +190,13 @@ export function renderSaveExport(
         status.textContent = t("saveExport.saved", "Saved {{fileName}}.", {
           fileName: currentStatus.fileName,
         });
+        return;
+      case "savedInFolder":
+        status.textContent = t(
+          "saveExport.savedInFolder",
+          "Saved {{fileName}} in its folder.",
+          { fileName: currentStatus.fileName },
+        );
         return;
       case "error":
         // The module's own message (Go-side, it names the field) is shown
@@ -224,9 +243,48 @@ export function renderSaveExport(
       applyStatus();
       return;
     }
+    if (canWriteToFolder()) {
+      await saveInFolder(doc, result.bytes);
+      return;
+    }
     triggerDownload(result.bytes, doc.fileName);
     markStageDocumentSaved();
     currentStatus = { kind: "saved", fileName: doc.fileName };
+    applyStatus();
+  }
+
+  /** The .def and the files it names that the app holds, side by side where the .def names them. */
+  async function saveInFolder(
+    doc: StageDocument,
+    defBytes: Uint8Array,
+  ): Promise<void> {
+    const files: FileToWrite[] = [{ name: doc.fileName, bytes: defBytes }];
+    if (doc.sffBytes.length > 0) {
+      files.push({ name: doc.sffFileName, bytes: doc.sffBytes });
+    }
+    const modelFile = doc.stage.bgDef.modelFile;
+    if (doc.modelBytes !== null && modelFile !== "") {
+      files.push({ name: modelFile, bytes: doc.modelBytes });
+    }
+    const environment = doc.stage.model?.environment ?? "";
+    if (doc.environmentBytes !== null && environment !== "") {
+      files.push({ name: environment, bytes: doc.environmentBytes });
+    }
+    try {
+      const written = await writeToFolder(files);
+      if (!written) {
+        currentStatus = { kind: "idle" };
+        applyStatus();
+        return;
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      currentStatus = { kind: "error", message };
+      applyStatus();
+      return;
+    }
+    markStageDocumentSaved();
+    currentStatus = { kind: "savedInFolder", fileName: doc.fileName };
     applyStatus();
   }
 

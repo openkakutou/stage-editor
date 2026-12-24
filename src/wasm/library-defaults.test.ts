@@ -80,6 +80,8 @@ const MINIMAL_ELEMENT = `${MINIMAL_STAGE}\n[BG x]\ntype = normal\nspriteno = 0,0
 
 // What the library reads differently from a value built in code, and why.
 const ELEMENT_EXCEPTIONS: Record<string, string> = {
+  roundPos:
+    "a file with no version floors the camera in Ikemen GO; a new stage is saved with mugenversion 1.1 and is previewed unfloored",
   name: "the user's own text",
   noSprite:
     "true when a read element had no spriteno; an element built in code has one (stage serializer.go:703)",
@@ -87,6 +89,8 @@ const ELEMENT_EXCEPTIONS: Record<string, string> = {
     "true when a read element had no actionno; an element built in code has one (stage serializer.go:723)",
 };
 const STAGE_EXCEPTIONS: Record<string, string> = {
+  "bgDef.roundPos":
+    "a file with no version floors the camera in Ikemen GO; a new stage is saved with mugenversion 1.1 and is previewed unfloored",
   "bgDef.spriteFile": "the user's own text",
   "playerStarts.partnerSpacing":
     "an all-zero playerStarts keeps Ikemen GO's defaults (stage serializer.go:503-507)",

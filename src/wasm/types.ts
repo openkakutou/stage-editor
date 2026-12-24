@@ -71,6 +71,13 @@ export interface DrawnLayer {
   blend: BGBlend;
 }
 
+/** A sine movement: `radius` times the sine of an angle that goes round every `loopTime` ticks, from `phase` degrees. */
+export interface BGSine {
+  radius: number;
+  loopTime: number;
+  phase: number;
+}
+
 /** One displayed frame within a `BGAnimation`: which sprite to show and how long (in ticks) to hold it. */
 export interface BGAnimFrame {
   sprite: SpriteRef;
@@ -170,6 +177,8 @@ export interface BGdef {
   /** What the module resolved for the ground (`zoffsetlink` applied), in stage units; read by `viewer/background-camera.ts`. */
   resolvedZOffset?: number;
   hires?: boolean;
+  /** Whether the layers floor the camera position, as Ikemen GO does for a stage with no version (`mugenversion` 1.0/1.1 or `ikemenversion` turn it off). */
+  roundPos?: boolean;
   /** Whether `xscale` and `yscale` were written: Ikemen GO doubles a written scale of a hires stage. */
   xScaleWritten?: boolean;
   yScaleWritten?: boolean;
@@ -187,6 +196,8 @@ export interface BGdef {
 export interface BGElement {
   name: string;
   type: BGElementType;
+  /** Whether this layer floors the camera position (its `roundpos` key, else the stage's). */
+  roundPos?: boolean;
   /** Static sprite reference, used by "normal"/"parallax", zero-value for "anim". */
   sprite: SpriteRef;
   /**
@@ -225,6 +236,11 @@ export interface BGElement {
   mask?: number | null;
   /** `zoomdelta`: how much of the camera's zoom the layer follows, per axis; `null` when the file has none (1, 1). */
   zoomDelta?: [number, number] | null;
+  /** The element's own movement: a start velocity per tick and a sine on each axis (`velocity`, `sin.x`, `sin.y`). */
+  velocityX?: number;
+  velocityY?: number;
+  sinX?: BGSine | null;
+  sinY?: BGSine | null;
   /** The keys of a video element (`type = video`), as written: none of them absent is a `null` (stage v0.36). */
   video?: {
     path: string;
@@ -284,6 +300,20 @@ export interface Model {
   scaleZ: number;
   environment: string;
   environmentIntensity: number;
+}
+
+/** Where one fighter starts a round and which way it faces (`[PlayerInfo]` `pNstartx`, `pNstarty`, `pNfacing`). */
+export interface PlayerStart {
+  x: number;
+  y: number;
+  /** 1 faces right, -1 faces left; 0, which Ikemen GO gives players 1 and 2 when the key is absent, draws no fighter. */
+  facing: number;
+}
+
+/** The fighters' starts, with Ikemen GO's defaults applied: players 1 to 8, then the spacing of a partner from its leader. */
+export interface PlayerStarts {
+  partnerSpacing: number;
+  players: PlayerStart[];
 }
 
 /**
@@ -370,6 +400,8 @@ export interface Reflection extends FighterImage {
 
 /** The full stage graph returned by `OpenKakutouStage.load`. */
 export interface StageData {
+  /** The background music file the stage names (`[Music] bgmusic`), "" for none. */
+  musicFile?: string;
   /** `[Info]` `name` — empty string when the stage's `.def` doesn't set it. */
   name: string;
   /** `[Info]` `author` — empty string when the stage's `.def` doesn't set it. */
@@ -392,6 +424,8 @@ export interface StageData {
   written3D: Written3DKeys;
   scaling: Scaling;
   playerStartZ: PlayerStartZ;
+  /** Where the fighters start and which way they face; the library gives every file the defaults. */
+  playerStarts?: PlayerStarts;
   shadow: FighterImage;
   reflection: Reflection;
 }

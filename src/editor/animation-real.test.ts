@@ -170,7 +170,16 @@ describe.skipIf(!existsSync(corpus))(
 
         const kinds: [string, () => void][] = [
           ["time", () => setField("frame-time", "13")],
-          ["offset", () => setField("frame-x", "7")],
+          [
+            "offset",
+            () =>
+              host("frame-offset").dispatchEvent(
+                new CustomEvent("wuik-change", {
+                  detail: { first: "7", second: "0" },
+                  bubbles: true,
+                }),
+              ),
+          ],
           ["flip", () => flip("frame-flip-h")],
           ["blend", () => setField("frame-blend-kind", "addAlpha")],
           [

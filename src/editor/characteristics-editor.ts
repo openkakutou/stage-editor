@@ -51,14 +51,20 @@ export interface CharacteristicsEditorOptions {
   onBoundFocus?: (side: CameraBoundSide | null) => void;
   /** Called with an undo/redo Command after any field's edit is committed into `stage`. */
   onChange?: (command: Command) => void;
+  /** The sprite sheet (.sff) the user chose for the stage; without it the row is not offered. */
+  onSpriteSheet?: (file: File) => void;
 }
 
-type TextField = "name" | "author";
+type TextField = "name" | "author" | "musicFile";
 
 function textFields(): readonly { field: TextField; label: string }[] {
   return [
     { field: "name", label: t("characteristics.nameLabel", "Name") },
     { field: "author", label: t("characteristics.authorLabel", "Author") },
+    {
+      field: "musicFile",
+      label: t("characteristics.musicLabel", "Music file (next to the .def)"),
+    },
   ];
 }
 
@@ -118,6 +124,10 @@ export function renderCharacteristicsEditor(
   identity.appendChild(identityTitle);
   for (const { field, label } of textFields()) {
     identity.appendChild(buildTextField(field, label, stage, onChange));
+  }
+
+  if (options.onSpriteSheet !== undefined) {
+    identity.appendChild(buildSpriteSheetRow(stage, options.onSpriteSheet));
   }
 
   const camera = document.createElement("div");
@@ -490,10 +500,10 @@ function buildTextField(
   input.id = `characteristics-editor-${field}`;
   input.className = "characteristics-editor__input";
   input.dataset.field = field;
-  input.setAttribute("value", stage[field]);
+  input.setAttribute("value", stage[field] ?? "");
 
   input.addEventListener("wuik-input", (event) => {
-    const oldValue = stage[field];
+    const oldValue = stage[field] ?? "";
     const newValue = (event as CustomEvent<{ value: string }>).detail.value;
     if (newValue === oldValue) return;
     const apply = (value: string) => {
@@ -505,6 +515,38 @@ function buildTextField(
   });
 
   return input;
+}
+
+/** The stage's sprite sheet: its file name, and a button that takes another from the user's disk. */
+function buildSpriteSheetRow(
+  stage: StageData,
+  onChoose: (file: File) => void,
+): HTMLElement {
+  const row = document.createElement("div");
+  row.className = "characteristics-editor__sheet";
+  const caption = document.createElement("span");
+  caption.className = "characteristics-editor__label";
+  caption.textContent = t("characteristics.spriteSheetLabel", "Sprite sheet");
+  const name = document.createElement("span");
+  name.className = "characteristics-editor__sheet-name";
+  name.dataset.field = "spriteSheetName";
+  name.textContent =
+    stage.bgDef.spriteFile === ""
+      ? t("characteristics.noSpriteSheet", "none yet")
+      : stage.bgDef.spriteFile;
+  const choose = document.createElement("wuik-file-button");
+  choose.setAttribute("accept", ".sff");
+  choose.dataset.action = "choose-sprite-sheet";
+  choose.textContent = t(
+    "characteristics.chooseSpriteSheet",
+    "Choose a sprite sheet…",
+  );
+  choose.addEventListener("wuik-files-selected", (event) => {
+    const [file] = (event as CustomEvent<{ files: File[] }>).detail.files;
+    if (file) onChoose(file);
+  });
+  row.append(caption, name, choose);
+  return row;
 }
 
 /** A panel as a folded section: its title (the first `h2`) is the summary, the rest its fields. */

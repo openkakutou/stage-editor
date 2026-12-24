@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-24
+
+### Fixed
+
+- Moving a layer (a drag, an arrow key, an undo) no longer builds the layer's fields again, and the fields of the closed Motion and Drawing sections are built when they are first opened: about half of the kit inputs of the form, each costing a shadow tree, are no longer made at every edit.
+- A stage made from the wizard showed black in Ikemen GO (found by running one in the real program): it wrote no `p1facing`/`p2facing` (Ikemen GO reads a missing one as 0 and does not draw the fighter), and `xscale`/`yscale` of 0 (drawn at no size). A new stage now writes facings 1 and -1, scales 1, and `mugenversion = 1.1` (a file with no version makes the game floor the camera, which the preview did not).
+- After a save the status says the sprite file, the music and the model go in the same folder as the .def.
+
+### Added
+
+- A layer is seen as soon as its sprite is chosen: when a normal, parallax or anim layer gets its sprite (the first frame's, for an anim layer) and its start was never touched, the start is computed from the sprite's axis and size, centred across with its lower edge at the bottom of the view; a line says "Placed at x, y: drag it.", and it is one undo step with the sprite's choice. A start typed or dragged is never moved. Before, a new layer started at 0, 0 where a sprite with its axis at the bottom is off the screen, in Ikemen GO as in the preview.
+- Saving writes the .def, the sprite sheet and the model side by side into a folder chosen once, where the browser can (`showDirectoryPicker`); elsewhere it downloads the .def as before.
+- A stage can be given its sprite sheet from the disk ("Choose a sprite sheet…" in the Stage tab's Identity): a new stage had none and no way to take one, so its elements could not pick a sprite. One undo step.
+- The stage's music file is a field of the Stage tab (`[Music] bgmusic`; the library already read and wrote it).
+- The movement of an element is edited in a Motion section: velocity per tick and a sine on each axis (radius, ticks, phase); the stage plays it (checked against the real module: a velocity of 2 moves the layer by 2 units a tick, a sine of radius 20 over 100 ticks is at its crest at tick 25).
+- The frame's offset is one name with two boxes, the kit's `wuik-field-pair`.
+
+### Fixed
+
+- Found making a stage by hand in real Chromium: after an element was added or its type changed, its sprite was a plain list of numbers again and the Controllers list and the animation frame were lost (the editor built itself again without the options it was given).
+- Changing an element's Action number left the animation section and the strip on the old number: "Create animation" made the animation of the old one.
+- A new stage was saved with `xscale = 0` and `yscale = 0` in `[StageInfo]` (a scale of 0; Ikemen GO reads 1 when the key is absent): it now has 1.
+- The empty height under a folded section of the Stage tab.
+
 ## [0.21.0] - 2026-12-24
 
 ### Changed
@@ -217,7 +241,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The app now uses the shared OpenKakutou design system for its layout and visual style, and can load and save a stage file (background, camera, and layer data) through the underlying stage library — the on-screen file loading, editing, and save screens themselves come in later updates.
 
-[Unreleased]: https://github.com/openkakutou/stage-editor/compare/v0.21.0...HEAD
+[Unreleased]: https://github.com/openkakutou/stage-editor/compare/v0.22.0...HEAD
+[0.22.0]: https://github.com/openkakutou/stage-editor/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/openkakutou/stage-editor/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/openkakutou/stage-editor/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/openkakutou/stage-editor/compare/v0.18.0...v0.19.0

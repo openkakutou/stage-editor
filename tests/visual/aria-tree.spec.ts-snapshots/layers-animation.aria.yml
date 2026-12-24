@@ -53,8 +53,10 @@
     - text: 1, 0
     - button "Choose a sprite for frame 2": Choose…
     - spinbutton "Time (ticks)": /\d+/
-    - spinbutton "Offset X": "0"
-    - spinbutton "Offset Y": "0"
+    - text: Offset
+    - group "Offset":
+      - spinbutton "X": "0"
+      - spinbutton "Y": "0"
     - checkbox "Flip horizontally"
     - text: Flip horizontally
     - checkbox "Flip vertically"
@@ -77,4 +79,5 @@
     - spinbutton "Start X": "0"
     - text: Start Y
     - spinbutton "Start Y": "0"
+  - group "Motion"
   - group "Drawing"

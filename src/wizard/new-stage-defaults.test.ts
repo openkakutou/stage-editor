@@ -10,6 +10,13 @@ describe("createBlankStage", () => {
     expect(stage.elements).toEqual([]);
   });
 
+  it("leaves the stage's scale at 1, which Ikemen GO reads when the key is absent: a scale of 0 saved in [StageInfo] draws nothing", () => {
+    const stage = createBlankStage();
+
+    expect(stage.bgDef.xScale).toBe(1);
+    expect(stage.bgDef.yScale).toBe(1);
+  });
+
   it("gives the stage a friendly default name rather than a blank one", () => {
     const stage = createBlankStage();
 

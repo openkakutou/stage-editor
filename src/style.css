@@ -1141,7 +1141,6 @@ wuik-tab-panel[data-section="keys"] {
   display: flex;
   flex-direction: column;
   gap: var(--wuik-space-2);
-  margin-top: var(--wuik-space-3);
 }
 
 .animation-editor__sharing {
@@ -1314,6 +1313,8 @@ wuik-text-input:is(
 
 /* The Stage tab's sections fold like the Element panel's; two number boxes share a row. */
 details.characteristics-editor__panel {
+  /* Not the panel's flex column: its gap would stay between a folded section's title and its hidden body. */
+  display: block;
   padding: var(--wuik-space-2) var(--wuik-space-3);
   border: 1px solid var(--wuik-color-border);
   border-radius: var(--wuik-space-2);
@@ -1349,4 +1350,10 @@ details.characteristics-editor__panel {
 .elements-editor__pair .elements-editor__field,
 .elements-editor__pair wuik-text-input {
   min-width: 0;
+}
+
+/* The frame's offset pair fits the narrow column: two short boxes. */
+.animation-editor__grid wuik-field-pair {
+  --wuik-field-pair-box-width: 3.25rem;
+  grid-column: 1 / -1;
 }

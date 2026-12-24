@@ -167,10 +167,14 @@ test("dragging the element moves its start and the fields follow at once; Alt+dr
   const done = await openAnimated(page);
   try {
     const { x, y, perViewPixel } = await pointOnFire(page);
+    const offsetX = () =>
+      page
+        .getByRole("group", { name: "Offset" })
+        .getByRole("spinbutton", { name: "X" });
     const field = (label: string) =>
       page.getByRole("spinbutton", { name: label, exact: true });
     const startX = Number(await field("Start X").inputValue());
-    const offsetBefore = Number(await field("Offset X").inputValue());
+    const offsetBefore = Number(await offsetX().inputValue());
 
     await page.mouse.move(x, y);
     await page.mouse.down();
@@ -180,14 +184,14 @@ test("dragging the element moves its start and the fields follow at once; Alt+dr
       .poll(async () => Number(await field("Start X").inputValue()))
       .toBeGreaterThan(startX + 10);
     await page.mouse.up();
-    expect(Number(await field("Offset X").inputValue())).toBe(offsetBefore);
+    expect(Number(await offsetX().inputValue())).toBe(offsetBefore);
 
     await page.keyboard.down("Alt");
     await page.mouse.move(x + 20 * perViewPixel, y);
     await page.mouse.down();
     await page.mouse.move(x + 40 * perViewPixel, y, { steps: 5 });
     await expect
-      .poll(async () => Number(await field("Offset X").inputValue()))
+      .poll(async () => Number(await offsetX().inputValue()))
       .toBeGreaterThan(offsetBefore + 10);
     await page.mouse.up();
     await page.keyboard.up("Alt");

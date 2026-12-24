@@ -70,7 +70,14 @@ import { controllersNamingElements } from "./bgctrl-references.ts";
 import { labelledSelect } from "./compact-fields.ts";
 import { fieldCommand } from "./field-command.ts";
 import { foldedSection } from "./folded-section.ts";
+import { buildMotionFields } from "./motion-fields.ts";
 import type { SpritePicker } from "./sprite-picker.ts";
+import {
+  hasNoStart,
+  notePlaced,
+  placedNote,
+  startToSeeSprite,
+} from "./sprite-placement.ts";
 
 export interface ElementsEditorHandle {
   /**
@@ -79,6 +86,13 @@ export interface ElementsEditorHandle {
    * function (backlog item 009).
    */
   triggerAddElement: () => void;
+  /**
+   * The selected element's start was changed from outside (a drag, an arrow
+   * key, an undo): shows it in the fields that are there, which building the
+   * editor again (about ten kit inputs) does not need; builds it again when
+   * the fields are not there.
+   */
+  refreshPosition: () => void;
   /**
    * Deletes the selected elements in one undoable step. A no-op (nothing to
    * delete, no `onChange`/rerender) when the selection is empty. See
@@ -156,15 +170,48 @@ const UNSET_SPRITE: SpriteRef = Object.freeze({ group: -1, image: -1 });
 interface ElementSprite {
   sprite: SpriteRef;
   noSprite: boolean | undefined;
+  /** Where the layer starts, when the choice of the sprite placed it. */
+  startX?: number;
+  startY?: number;
 }
 
 function spriteOf(el: BGElement): ElementSprite {
-  return { sprite: { ...el.sprite }, noSprite: el.noSprite };
+  return {
+    sprite: { ...el.sprite },
+    noSprite: el.noSprite,
+    startX: el.startX,
+    startY: el.startY,
+  };
 }
 
 function restoreSprite(el: BGElement, value: ElementSprite): void {
   el.sprite = { ...value.sprite };
   el.noSprite = value.noSprite;
+  if (value.startX !== undefined) el.startX = value.startX;
+  if (value.startY !== undefined) el.startY = value.startY;
+}
+
+/**
+ * The sprite chosen for a layer, with the start the layer gets when it was
+ * never given one (0, 0): the sprite centred across the view and its lower edge
+ * at the bottom of it, so that it is seen. A start already given stays.
+ */
+function chosenSprite(
+  el: BGElement,
+  chosen: SpriteRef,
+  stage: StageData,
+  spriteGroups: SpriteGroup[] | null,
+): ElementSprite {
+  const value: ElementSprite = { sprite: chosen, noSprite: false };
+  if (!hasNoStart(el)) return value;
+  const status = resolveSpriteRefStatus(chosen, spriteGroups);
+  if (status.kind !== "valid") return value;
+  const view =
+    stage.bgDef.localCoordHeight > 0 ? stage.bgDef.localCoordHeight : 240;
+  const spot = startToSeeSprite(status.sprite, view);
+  value.startX = spot.x;
+  value.startY = spot.y;
+  return value;
 }
 
 /** An element's type with the sprite reference that goes with it, switched and undone together. */
@@ -280,7 +327,9 @@ export function renderElementsEditor(
   }
 
   function rerender(): void {
+    // Everything the caller gave, but the three it fills in itself.
     renderElementsEditor(root, stage, spriteGroups, {
+      ...options,
       selectedElements,
       onSelectionChange,
       deletionStatus,
@@ -525,7 +574,29 @@ export function renderElementsEditor(
 
   root.appendChild(panel);
 
-  return { triggerAddElement, triggerDeleteSelection: performDeleteSelection };
+  function refreshPosition(): void {
+    const only = elements().filter((el) => selectedElements.has(el));
+    const x = root.querySelector<HTMLInputElement>('[data-field="startX"]');
+    const y = root.querySelector<HTMLInputElement>('[data-field="startY"]');
+    const summary = root.querySelector<HTMLElement>(
+      ".elements-editor__summary",
+    );
+    if (only.length !== 1 || !x || !y || !summary) {
+      rerender();
+      return;
+    }
+    const el = only[0];
+    x.value = String(el.startX);
+    y.value = String(el.startY);
+    updateSummaryText(summary, el, spriteGroups);
+    root.querySelector(".sprite-field__placed")?.remove();
+  }
+
+  return {
+    triggerAddElement,
+    triggerDeleteSelection: performDeleteSelection,
+    refreshPosition,
+  };
 }
 
 /** The status after a delete: how many, how to undo, and which BG controllers still name a removed id. */
@@ -605,6 +676,20 @@ function foldedBodySection(
   return section.body;
 }
 
+/**
+ * Fills a section when it is first open: a closed section's fields (about half
+ * of the form's kit inputs, each costing a shadow tree) are not built until the
+ * section is opened.
+ */
+function fillWhenOpen(body: HTMLElement, fill: () => void): void {
+  const details = body.parentElement as HTMLDetailsElement | null;
+  if (details === null || details.open) {
+    fill();
+    return;
+  }
+  details.addEventListener("toggle", fill, { once: true });
+}
+
 /** Puts the two fields of a pair (X and Y) on one row, in place of the first. */
 function pairFields(
   container: HTMLElement,
@@ -668,6 +753,12 @@ function buildBody(
     t("elements.sectionPosition", "Position"),
     true,
   );
+  const motion = foldedBodySection(
+    body,
+    "motion",
+    t("elements.sectionMotion", "Motion"),
+    false,
+  );
   const drawing = foldedBodySection(
     body,
     "drawing",
@@ -718,7 +809,15 @@ function buildBody(
 
   if (el.type === "normal" || el.type === "parallax") {
     general.appendChild(
-      buildSpritePicker(el, spriteGroups, summary, onChange, spritePicker),
+      buildSpritePicker(
+        el,
+        spriteGroups,
+        summary,
+        onChange,
+        spritePicker,
+        stage,
+        rerender,
+      ),
     );
   }
   if (el.type === "anim") {
@@ -729,6 +828,8 @@ function buildBody(
         el.actionNumber,
         (v) => {
           el.actionNumber = v;
+          // The animation section and the strip are those of the new number.
+          (onAnimationChange ?? rerender)();
         },
         onChange,
         coalesceKey("actionNumber"),
@@ -740,6 +841,7 @@ function buildBody(
         element: el,
         frame: animationFrame,
         picker: spritePicker,
+        spriteGroups,
         onChange,
         rerender: onAnimationChange ?? rerender,
       }),
@@ -836,58 +938,65 @@ function buildBody(
     );
   }
 
-  drawing.appendChild(
-    buildNumericField(
-      "tileX",
-      t("elements.tileXLabel", "Tile X count"),
-      el.tileX,
-      (v) => {
-        el.tileX = v;
-      },
-      onChange,
-      coalesceKey("tileX"),
-    ),
-  );
-  drawing.appendChild(
-    buildNumericField(
-      "tileY",
-      t("elements.tileYLabel", "Tile Y count"),
-      el.tileY,
-      (v) => {
-        el.tileY = v;
-      },
-      onChange,
-      coalesceKey("tileY"),
-    ),
-  );
-  drawing.appendChild(
-    buildNumericField(
-      "tileSpacingX",
-      t("elements.tileSpacingXLabel", "Tile spacing X"),
-      el.tileSpacingX,
-      (v) => {
-        el.tileSpacingX = v;
-      },
-      onChange,
-      coalesceKey("tileSpacingX"),
-    ),
-  );
-  drawing.appendChild(
-    buildNumericField(
-      "tileSpacingY",
-      t("elements.tileSpacingYLabel", "Tile spacing Y"),
-      el.tileSpacingY,
-      (v) => {
-        el.tileSpacingY = v;
-      },
-      onChange,
-      coalesceKey("tileSpacingY"),
-    ),
-  );
+  fillWhenOpen(drawing, () => {
+    drawing.appendChild(
+      buildNumericField(
+        "tileX",
+        t("elements.tileXLabel", "Tile X count"),
+        el.tileX,
+        (v) => {
+          el.tileX = v;
+        },
+        onChange,
+        coalesceKey("tileX"),
+      ),
+    );
+    drawing.appendChild(
+      buildNumericField(
+        "tileY",
+        t("elements.tileYLabel", "Tile Y count"),
+        el.tileY,
+        (v) => {
+          el.tileY = v;
+        },
+        onChange,
+        coalesceKey("tileY"),
+      ),
+    );
+    drawing.appendChild(
+      buildNumericField(
+        "tileSpacingX",
+        t("elements.tileSpacingXLabel", "Tile spacing X"),
+        el.tileSpacingX,
+        (v) => {
+          el.tileSpacingX = v;
+        },
+        onChange,
+        coalesceKey("tileSpacingX"),
+      ),
+    );
+    drawing.appendChild(
+      buildNumericField(
+        "tileSpacingY",
+        t("elements.tileSpacingYLabel", "Tile spacing Y"),
+        el.tileSpacingY,
+        (v) => {
+          el.tileSpacingY = v;
+        },
+        onChange,
+        coalesceKey("tileSpacingY"),
+      ),
+    );
+    pairFields(drawing, "tileX", "tileY");
+    pairFields(drawing, "tileSpacingX", "tileSpacingY");
+  });
+  fillWhenOpen(motion, () => {
+    for (const field of buildMotionFields(el, onChange, coalesceKey)) {
+      motion.appendChild(field);
+    }
+  });
   pairFields(position, "startX", "startY");
   pairFields(position, "deltaX", "deltaY");
-  pairFields(drawing, "tileX", "tileY");
-  pairFields(drawing, "tileSpacingX", "tileSpacingY");
 }
 
 /** The BG controllers that act on the element, one button each; `null` when none does. */
@@ -1021,6 +1130,8 @@ function buildSpriteField(
   summary: HTMLElement,
   onChange: (command: Command) => void,
   picker: SpritePicker,
+  stage: StageData,
+  rerender: () => void,
 ): HTMLElement {
   const row = document.createElement("div");
   row.className = "sprite-field__row";
@@ -1078,18 +1189,28 @@ function buildSpriteField(
         const chosen: SpriteRef =
           choice === null ? { ...UNSET_SPRITE } : { ...choice };
         // A chosen sprite is saved, 0,0 included, even for an element read without one.
-        const newValue: ElementSprite = { sprite: chosen, noSprite: false };
+        const newValue = chosenSprite(el, chosen, stage, spriteGroups);
         const apply = (next: ElementSprite): void => {
           restoreSprite(el, next);
           show();
           updateSummaryText(summary, el, spriteGroups);
+          rerender();
         };
+        if (newValue.startX !== undefined && newValue.startY !== undefined) {
+          notePlaced(el, { x: newValue.startX, y: newValue.startY });
+        }
         onChange(fieldCommand({ oldValue, newValue, apply }));
       },
     });
   });
 
-  return wrapField(t("elements.spriteReferenceLabel", "Sprite reference"), row);
+  const field = wrapField(
+    t("elements.spriteReferenceLabel", "Sprite reference"),
+    row,
+  );
+  const note = placedNote(el);
+  if (note !== null) field.appendChild(note);
+  return field;
 }
 
 const UNSET_OPTION_VALUE = "-1,-1";
@@ -1106,9 +1227,19 @@ function buildSpritePicker(
   summary: HTMLElement,
   onChange: (command: Command) => void,
   picker: SpritePicker | undefined,
+  stage: StageData,
+  rerender: () => void,
 ): HTMLElement {
   if (picker !== undefined) {
-    return buildSpriteField(el, spriteGroups, summary, onChange, picker);
+    return buildSpriteField(
+      el,
+      spriteGroups,
+      summary,
+      onChange,
+      picker,
+      stage,
+      rerender,
+    );
   }
   const select = document.createElement("select");
   select.className = "elements-editor__input";

@@ -1440,3 +1440,94 @@ describe("renderApp — moving the selected elements on the stage (backlog item 
     expect(first()?.startX).toBe(startX);
   });
 });
+
+describe("renderApp — a sprite sheet chosen for a new stage (backlog item 026)", () => {
+  const SFF = readFileSync(
+    path.resolve(import.meta.dirname, "wasm", "testdata", "v1-basic.sff"),
+  );
+
+  async function blankStage() {
+    resetWasmBridgeForTests();
+    resetStageDocumentForTests();
+    resetCommandStackForTests();
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+    renderApp(root, "0.1.0", { bridgeOptions: testBridgeOptions });
+    blankStageButton(root).click();
+    return root;
+  }
+
+  const choose = (root: HTMLElement, name = "beach.sff") =>
+    root.querySelector('[data-action="choose-sprite-sheet"]')?.dispatchEvent(
+      new CustomEvent("wuik-files-selected", {
+        detail: { files: [new File([SFF], name)], rejected: [] },
+        bubbles: true,
+      }),
+    );
+
+  it("names the sheet in the stage, so that a new stage has sprites to give its elements, and undo takes it away", async () => {
+    const root = await blankStage();
+    expect(
+      root.querySelector('[data-field="spriteSheetName"]')?.textContent,
+    ).toBe("none yet");
+
+    choose(root);
+
+    await vi.waitFor(() => {
+      expect(getStageDocument()?.stage.bgDef.spriteFile).toBe("beach.sff");
+    });
+    expect(
+      root.querySelector('[data-field="spriteSheetName"]')?.textContent,
+    ).toBe("beach.sff");
+    undoButton(root).click();
+    expect(getStageDocument()?.stage.bgDef.spriteFile).toBe("");
+    expect(
+      root.querySelector('[data-field="spriteSheetName"]')?.textContent,
+    ).toBe("none yet");
+  });
+
+  it("is a step of the history: the unsaved mark follows", async () => {
+    const root = await blankStage();
+
+    choose(root);
+
+    await vi.waitFor(() => {
+      expect(
+        root.querySelector<HTMLElement>(".app-unsaved")?.dataset.state,
+      ).toBe("unsaved");
+    });
+  });
+});
+
+describe("renderApp — creating the animation of a new anim element (found making a stage by hand)", () => {
+  it("makes the animation and shows its strip, from the button the missing-action notice offers", async () => {
+    resetWasmBridgeForTests();
+    resetStageDocumentForTests();
+    resetCommandStackForTests();
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+    renderApp(root, "0.1.0", { bridgeOptions: testBridgeOptions });
+    blankStageButton(root).click();
+    root.querySelector<HTMLElement>('[data-action="add-element"]')?.click();
+    const type = root.querySelector('[data-field="type"]') as HTMLElement & {
+      value: string;
+    };
+    type.value = "anim";
+    type.dispatchEvent(
+      new CustomEvent("wuik-change", {
+        detail: { value: "anim" },
+        bubbles: true,
+      }),
+    );
+
+    root
+      .querySelector<HTMLElement>('[data-action="create-animation"]')
+      ?.click();
+
+    expect(
+      Object.keys(getStageDocument()?.stage.animations ?? {}),
+    ).toHaveLength(1);
+    expect(root.querySelector(".frame-strip")).not.toBeNull();
+    root.remove();
+  });
+});

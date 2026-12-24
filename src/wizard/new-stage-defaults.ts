@@ -8,6 +8,8 @@ import { blankElement } from "../editor/elements-editor.ts";
 import type {
   BGElement,
   FighterImage,
+  PlayerStart,
+  PlayerStarts,
   Reflection,
   StageData,
 } from "../wasm/types.ts";
@@ -62,6 +64,28 @@ function absentShader(): FighterImage["shader"] {
   };
 }
 
+/**
+ * The starts Ikemen GO gives a stage that writes none, with what it leaves out:
+ * players 1 and 2 have no facing unless a file says so, and a fighter with no
+ * facing is not drawn (src/stage.go:1173-1174 and 1348-1365 @ 54d4148a). Player
+ * 1 faces right, player 2 left; each partner starts one spacing (25) further
+ * out and faces its leader's way. The library writes only the keys that differ
+ * from its derived defaults, so a new stage gains `p1facing` and `p2facing`.
+ */
+function defaultPlayerStarts(): PlayerStarts {
+  const spacing = 25;
+  const players: PlayerStart[] = [
+    { x: -70, y: 0, facing: 1 },
+    { x: 70, y: 0, facing: -1 },
+  ];
+  for (let index = 2; index < 8; index += 1) {
+    const side = 2 * (index % 2) - 1;
+    const leader = players[index - 2] as PlayerStart;
+    players.push({ x: leader.x + spacing * side, y: 0, facing: -side });
+  }
+  return { partnerSpacing: spacing, players };
+}
+
 function baseStage(name: string): StageData {
   return {
     name,
@@ -85,6 +109,11 @@ function baseStage(name: string): StageData {
       // Ikemen GO's default camera tension, which the library reads when
       // the key is absent and writes as given.
       tension: 50,
+      // The scale of the stage's art is 1 unless it says otherwise (Ikemen GO
+      // reads `xscale` and `yscale` of [StageInfo] as 1 when absent); a 0 saved
+      // there is a stage drawn at no size.
+      xScale: 1,
+      yScale: 1,
     },
     elements: [],
     // A generous, symmetric default range — wide enough that a first-time
@@ -121,6 +150,7 @@ function baseStage(name: string): StageData {
       bottomScale: 0,
     },
     playerStartZ: { p1: 0, p2: 0, p3: 0, p4: 0, p5: 0, p6: 0, p7: 0, p8: 0 },
+    playerStarts: defaultPlayerStarts(),
     shadow: defaultShadow(),
     reflection: defaultReflection(),
   };

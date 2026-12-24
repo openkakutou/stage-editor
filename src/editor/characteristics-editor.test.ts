@@ -552,3 +552,24 @@ describe("renderCharacteristicsEditor — the camera's zoom and tension (backlog
     );
   });
 });
+
+describe("renderCharacteristicsEditor — the stage's music (found making a stage by hand)", () => {
+  it("offers the music file next to the name and the author, and edits it as one undo step", () => {
+    const root = document.createElement("div");
+    const stage = stageWith();
+    stage.musicFile = "theme.mp3";
+    const pushed: unknown[] = [];
+    renderCharacteristicsEditor(root, stage, {
+      onChange: (command) => pushed.push(command),
+    });
+
+    const field = root.querySelector(
+      '[data-field="musicFile"]',
+    ) as HTMLElement & { value: string };
+    expect(field.getAttribute("value")).toBe("theme.mp3");
+    typeInKitField(field, "other.ogg");
+
+    expect(stage.musicFile).toBe("other.ogg");
+    expect(pushed).toHaveLength(1);
+  });
+});

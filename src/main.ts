@@ -1,4 +1,6 @@
 import "@openkakutou/web-ui-kit/tokens.css";
+import { fieldCommand } from "./editor/field-command.ts";
+import { readFileAsBytes } from "./input/stage-file-input.ts";
 import "@openkakutou/web-ui-kit";
 import "./style.css";
 import {
@@ -41,6 +43,7 @@ import {
 } from "./editor/model-session.ts";
 import type { SaveExportHandle } from "./editor/save-export.ts";
 import { renderSaveExport } from "./editor/save-export.ts";
+import { forgetFolder } from "./editor/save-folder.ts";
 import { createSpritePicker } from "./editor/sprite-picker.ts";
 import type { SpritePicker } from "./editor/sprite-picker.ts";
 import { renderUndoRedoControls } from "./editor/undo-redo-controls.ts";
@@ -394,7 +397,7 @@ export function renderApp(
         }));
         place(moved);
         showUnsavedState();
-        rerenderElements?.();
+        elementsHandle?.refreshPosition();
         previewHandle?.refresh();
       },
       commit() {
@@ -402,7 +405,7 @@ export function renderApp(
         if (finalMoves.every((move) => move.dx === 0 && move.dy === 0)) return;
         const apply = (moves: Moves): void => {
           place(moves);
-          rerenderElements?.();
+          elementsHandle?.refreshPosition();
         };
         handleEditCommand({
           do: () => apply(finalMoves),
@@ -412,7 +415,7 @@ export function renderApp(
       cancel() {
         place(none());
         showUnsavedState();
-        rerenderElements?.();
+        elementsHandle?.refreshPosition();
         previewHandle?.refresh();
       },
     };
@@ -639,6 +642,7 @@ export function renderApp(
     spriteSheetBytes: Uint8Array | null,
     focusCharacteristics: boolean,
   ): void {
+    forgetFolder();
     // Undo/redo only ever applies to the currently loaded document — an
     // undo step from a document that's about to be replaced would corrupt
     // the new one (see .vibe/decisions/006). Cleared before the swap so no
@@ -651,10 +655,16 @@ export function renderApp(
     visibility = INITIAL_VISIBILITY;
     selectedElements = new Set<BGElement>();
     modelSelected = false;
-    renderCharacteristicsEditor(characteristicsContainer, doc.stage, {
-      onChange: handleEditCommand,
-      onBoundFocus: (side) => previewHandle?.showBound(side),
-    });
+    // The sprite sheet (.sff) the stage draws from: the one it came with, or the
+    // one the user chooses (a new stage has none).
+    let sheetBytes = spriteSheetBytes;
+    const showCharacteristics = (): void =>
+      renderCharacteristicsEditor(characteristicsContainer, doc.stage, {
+        onChange: handleEditCommand,
+        onBoundFocus: (side) => previewHandle?.showBound(side),
+        onSpriteSheet: (file) => void attachSpriteSheet(file),
+      });
+    showCharacteristics();
     // The previous stage's renderer is freed before the new one is made.
     modelSession?.dispose();
     modelSession = createModelSession(
@@ -693,14 +703,13 @@ export function renderApp(
     // absent sheet as far as this editor is concerned: no verifiable
     // sprite list, so every reference falls back to unverifiable/invalid
     // rather than the editor hanging on "loading" forever.
-    let spriteGroups: SpriteGroup[] | null =
-      spriteSheetBytes === null ? [] : null;
+    let spriteGroups: SpriteGroup[] | null = sheetBytes === null ? [] : null;
 
     // Sprites are chosen among thumbnails, with the sheet this stage came with.
     const spritePicker = createSpritePicker({
       getSheet: () => {
-        if (spriteSheetBytes === null || spriteGroups === null) return null;
-        return { sffBytes: spriteSheetBytes, spriteGroups };
+        if (sheetBytes === null || spriteGroups === null) return null;
+        return { sffBytes: sheetBytes, spriteGroups };
       },
     });
 
@@ -781,40 +790,43 @@ export function renderApp(
       },
     );
 
-    previewHandle?.dispose();
-    previewHandle = renderStagePreview(
-      previewContainer,
-      doc.stage,
-      spriteSheetBytes,
-      {
-        bridgeOptions: options.bridgeOptions,
-        model: modelSession,
-        elementDrag: {
-          selected: () => selectedIndices(doc.stage.elements ?? []),
-          begin: (indices, offset) => {
-            if (offset) return beginFrameOffset(doc.stage, indices);
-            return beginElementMove(doc.stage, indices);
+    const mountPreview = (): void => {
+      previewHandle?.dispose();
+      previewHandle = renderStagePreview(
+        previewContainer,
+        doc.stage,
+        sheetBytes,
+        {
+          bridgeOptions: options.bridgeOptions,
+          model: modelSession,
+          elementDrag: {
+            selected: () => selectedIndices(doc.stage.elements ?? []),
+            begin: (indices, offset) => {
+              if (offset) return beginFrameOffset(doc.stage, indices);
+              return beginElementMove(doc.stage, indices);
+            },
+            nudge: (moves) => {
+              const session = beginElementMove(
+                doc.stage,
+                moves.map((move) => move.index),
+              );
+              session?.move(moves);
+              session?.commit();
+            },
           },
-          nudge: (moves) => {
-            const session = beginElementMove(
-              doc.stage,
-              moves.map((move) => move.index),
-            );
-            session?.move(moves);
-            session?.commit();
+          onTick: showCurrentFrame,
+          onOpenModelSection: selectModel,
+          onSelect: (index) => {
+            modelSelected = false;
+            selectedElements.clear();
+            const picked = (doc.stage.elements ?? [])[index];
+            if (picked) selectedElements.add(picked);
+            selectionChanged?.();
           },
         },
-        onTick: showCurrentFrame,
-        onOpenModelSection: selectModel,
-        onSelect: (index) => {
-          modelSelected = false;
-          selectedElements.clear();
-          const picked = (doc.stage.elements ?? [])[index];
-          if (picked) selectedElements.add(picked);
-          selectionChanged?.();
-        },
-      },
-    );
+      );
+    };
+    mountPreview();
     layerPanelHandle?.dispose();
     layerPanelHandle = renderLayerPanel(layersContainer, {
       elements: doc.stage.elements ?? [],
@@ -872,15 +884,47 @@ export function renderApp(
     showFields();
     documentChanged();
 
-    if (spriteSheetBytes !== null) {
-      loadSpriteSheet(spriteSheetBytes, options.bridgeOptions)
+    const decodeSheet = (): void => {
+      if (sheetBytes === null) {
+        spriteGroups = [];
+        rerenderElements?.();
+        return;
+      }
+      spriteGroups = null;
+      const decoding = sheetBytes;
+      loadSpriteSheet(decoding, options.bridgeOptions)
         .then((sheetResult) => {
+          if (decoding !== sheetBytes) return;
           spriteGroups = sheetResult.ok ? sheetResult.spriteGroups : [];
         })
         .catch(() => {
-          spriteGroups = [];
+          if (decoding === sheetBytes) spriteGroups = [];
         })
-        .finally(() => rerenderElements?.());
+        .finally(() => {
+          if (decoding === sheetBytes) rerenderElements?.();
+        });
+    };
+    if (sheetBytes !== null) decodeSheet();
+
+    /** A sprite sheet chosen from the disk: the stage names it, draws from it and offers its sprites; undo puts the old one (or none) back. */
+    async function attachSpriteSheet(file: File): Promise<void> {
+      const bytes = await readFileAsBytes(file);
+      const before = {
+        name: doc.stage.bgDef.spriteFile,
+        bytes: sheetBytes,
+      };
+      const after = { name: file.name, bytes: bytes as Uint8Array | null };
+      const apply = (state: typeof before): void => {
+        doc.stage.bgDef.spriteFile = state.name;
+        sheetBytes = state.bytes;
+        decodeSheet();
+        mountPreview();
+        showCharacteristics();
+      };
+      apply(after);
+      handleEditCommand(
+        fieldCommand({ oldValue: before, newValue: after, apply }),
+      );
     }
 
     if (focusCharacteristics) {
