@@ -34,12 +34,17 @@ export interface StageDocument {
 let current: StageDocument | null = null;
 
 /**
- * The stage as compared for unsaved changes. A stage with no BG element loads
- * with `elements: null`, and the elements editor sets `[]` when it renders:
- * both mean "no element", so neither counts as an edit.
+ * The stage as compared for unsaved changes. A stage with no BG element or no
+ * BG controller group loads with `null` there, and the editors set `[]` when
+ * they render or when a group is added and undone: both mean "none", so
+ * neither counts as an edit.
  */
 function snapshotOf(stage: StageData): string {
-  return JSON.stringify({ ...stage, elements: stage.elements ?? [] });
+  return JSON.stringify({
+    ...stage,
+    elements: stage.elements ?? [],
+    bgCtrlDefs: stage.bgCtrlDefs ?? [],
+  });
 }
 
 // A snapshot of `current.stage`, taken whenever it was last known "clean"

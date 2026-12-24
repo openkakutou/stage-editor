@@ -120,7 +120,9 @@
     "fieldsHeading": "Élément",
     "batchHeading": "{{count}} éléments sélectionnés",
     "selectHint": "Sélectionnez un élément dans la liste, ou cliquez-le sur le stage, pour modifier ses champs. Sélectionnez-en plusieurs pour les modifier ensemble.",
-    "deletedControllersNote": "{{count}} entrées de contrôleurs BG nomment encore l'id {{ids}} supprimé ; elles ne nomment plus aucun élément."
+    "deletedControllersNote": "{{count}} entrées de contrôleurs BG nomment encore l'id {{ids}} supprimé ; elles ne nomment plus aucun élément.",
+    "idLabel": "ID",
+    "controllersHeading": "Contrôleurs"
   },
   "model": {
     "modelPlacementHeading": "Placement du modèle 3D",
@@ -183,7 +185,8 @@
     "model": "Ce stage est un modèle 3D, et son fichier n'était pas dans le dossier. Sélectionnez-le dans la section 3D pour le voir ici.",
     "label": "Le stage comme un match le montre. Cliquez un élément pour le sélectionner.",
     "nothing": "Rien à dessiner pour l'instant : donnez un sprite à un élément, ou affichez une couche masquée.",
-    "openModel": "Ouvrir la section 3D"
+    "openModel": "Ouvrir la section 3D",
+    "tick": "Tick {{tick}}"
   },
   "shell": {
     "openStage": "Ouvrir un autre stage…",
@@ -206,7 +209,8 @@
     "layers": "Couches",
     "stage": "Stage",
     "model": "3D",
-    "keys": "Touches"
+    "keys": "Touches",
+    "controllers": "Contrôleurs"
   },
   "layers": {
     "unnamed": "(sans nom)",
@@ -218,5 +222,72 @@
     "empty": "Aucune couche pour l'instant : utilisez Ajouter pour créer le premier élément.",
     "add": "Ajouter",
     "remove": "Retirer"
+  },
+  "background": {
+    "play": "Lecture",
+    "pause": "Pause",
+    "step": "Pas à pas",
+    "reset": "Réinitialiser"
+  },
+  "bgctrl": {
+    "groupNumber": "Groupe {{n}}",
+    "groupRow": "{{name}} · {{count}} contrôleurs",
+    "controllerRow": "{{type}} · temps {{time}}",
+    "empty": "Aucun contrôleur pour l'instant : Ajouter un groupe, puis Ajouter un contrôleur, pour animer le stage.",
+    "addGroup": "Ajouter un groupe",
+    "addController": "Ajouter un contrôleur",
+    "duplicate": "Dupliquer",
+    "remove": "Retirer",
+    "moveUp": "Monter",
+    "moveDown": "Descendre",
+    "selectHint": "Sélectionnez un groupe ou un contrôleur pour le modifier.",
+    "groupHeading": "Groupe",
+    "controllerHeading": "Contrôleur",
+    "nameLabel": "Nom",
+    "loopTimeLabel": "Durée de boucle",
+    "loopTimeError": "Un nombre entier de ticks, 0 ou plus, ou vide pour aucune boucle.",
+    "loopTimeHelp": "Vide : pas de boucle. 0 écrit : les contrôleurs du groupe ne se déclenchent jamais (Ikemen GO).",
+    "groupTargetsHelp": "Aucune case cochée : tous les éléments.",
+    "controllerTargetsHelp": "Aucune case cochée : les éléments du groupe.",
+    "typeLabel": "Type",
+    "timeLabel": "Temps",
+    "timeHelp": "Tick de début, ou début, fin, boucle. Vide : tick 0.",
+    "positionLinkLabel": "Lien de position",
+    "positionLinkHelp": "Déplace aussi la position propre du stage (posset, posadd, sinx, siny).",
+    "otherParamHelp": "Conservé tel que le fichier l'a.",
+    "valuesHint": "{{count}} valeurs, séparées par des virgules",
+    "targetsLabel": "Agit sur",
+    "noElement": "aucun élément",
+    "targetRow": "{{names}} (id {{id}})",
+    "error": {
+      "atMost": "Au plus {{count}} valeurs.",
+      "whole": "Un nombre entier est attendu.",
+      "number": "Un nombre est attendu."
+    },
+    "param": {
+      "value": "Valeur",
+      "x": "X",
+      "y": "Y",
+      "add": "Ajout (r, v, b)",
+      "mul": "Multiplication (r, v, b)",
+      "sinadd": "Ajout sinusoïdal (r, v, b, période)",
+      "sinmul": "Multiplication sinusoïdale (r, v, b, période)",
+      "sincolor": "Couleur sinusoïdale (amplitude, période)",
+      "sinhue": "Teinte sinusoïdale (amplitude, période)",
+      "invertall": "Tout inverser",
+      "invertblend": "Inverser le mélange",
+      "color": "Couleur",
+      "hue": "Teinte",
+      "source": "Palette source (groupe, index)",
+      "dest": "Palette de destination (groupe, index)",
+      "name": "Nom du shader",
+      "shaderParam": "Paramètre de shader {{n}}",
+      "tex1_anim": "Animation de la texture 1",
+      "tex1_spr": "Sprite de la texture 1 (groupe, image)",
+      "tex2_anim": "Animation de la texture 2",
+      "tex2_spr": "Sprite de la texture 2 (groupe, image)",
+      "sctrlid": "Id du contrôleur"
+    },
+    "andMore": "et {{count}} autres"
   }
 }

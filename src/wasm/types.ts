@@ -111,7 +111,16 @@ export interface BGCtrl {
   type: string;
   /** `ctrlID` list; `null` when absent or empty (the group's own list then applies). */
   ctrlIds: number[] | null;
+  /** `time` when it is one whole number; `0` when absent or written as a list (`start, end, loop`, kept raw in `params` under `time`). */
   time: number;
+  /** Every other key of the block, in file order, as the file wrote it (lowercased key, raw value). `null` when none. */
+  params?: BGCtrlParam[] | null;
+}
+
+/** One raw `key = value` pair of a `[BGCtrl]` block other than `type`, `time` and `ctrlID`. */
+export interface BGCtrlParam {
+  key: string;
+  value: string;
 }
 
 /** One `[BGCtrlDef <name>]` group and the `[BGCtrl <n>]` blocks following it. */
@@ -120,6 +129,8 @@ export interface BGCtrlDef {
   ctrlIds: number[] | null;
   /** Ticks after which the group's own tick wraps; `0` for no loop. */
   loopTime: number;
+  /** `looptime = 0` written explicitly: in Ikemen GO the group's controllers then never fire, where an absent `looptime` means no loop. Only meaningful while `loopTime` is 0. */
+  zeroLoopTime?: boolean;
   controllers: BGCtrl[] | null;
 }
 
@@ -225,6 +236,26 @@ export interface StageBoundaries {
   right: number;
   topBound: number;
   bottomBound: number;
+}
+
+/**
+ * Which 3D keys and sections the `.def` wrote (stage library v0.34+). `near`,
+ * `far`, `fov`, `yShift` and the model's offset and scale hold the value in
+ * effect, Ikemen GO's default when the key is absent, so a written key cannot
+ * be told from an absent one by its value: an editor that sets one of them sets
+ * its flag with it, or `saveStage` refuses ("Written3D.Near = true, not false").
+ */
+export interface Written3DKeys {
+  /** The `.def` has a `[Model]` section. */
+  modelSection: boolean;
+  /** `[Model]` has `offset` and `scale`. */
+  modelOffset: boolean;
+  modelScale: boolean;
+  /** `[Camera]` has `near`, `far`, `fov` and `yshift`. */
+  near: boolean;
+  far: boolean;
+  fov: boolean;
+  yShift: boolean;
 }
 
 /** 3D model placement and lighting (`[Model]` section, Ikemen GO extension). */
@@ -341,6 +372,8 @@ export interface StageData {
   cameraBounds: CameraBounds;
   stageBoundaries: StageBoundaries;
   model: Model;
+  /** Which of the 3D keys the source wrote; see `Written3DKeys`. */
+  written3D: Written3DKeys;
   scaling: Scaling;
   playerStartZ: PlayerStartZ;
   shadow: FighterImage;

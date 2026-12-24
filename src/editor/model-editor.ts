@@ -28,7 +28,13 @@
 import type { Command } from "@openkakutou/web-ui-kit";
 import { t } from "../i18n/i18n.ts";
 import { readFileAsBytes as defaultReadFileBytes } from "../input/stage-file-input.ts";
-import type { BGdef, PlayerStartZ, Scaling, StageData } from "../wasm/types.ts";
+import type {
+  BGdef,
+  PlayerStartZ,
+  Scaling,
+  StageData,
+  Written3DKeys,
+} from "../wasm/types.ts";
 import { fieldCommand } from "./field-command.ts";
 import type { ModelSession } from "./model-session.ts";
 
@@ -66,7 +72,9 @@ export function renderModelEditor(
 
   container.appendChild(buildModelPanel(stage, callbacks));
   container.appendChild(buildEnvironmentPanel(stage, callbacks));
-  container.appendChild(buildCameraPanel(stage.bgDef, callbacks));
+  container.appendChild(
+    buildCameraPanel(stage.bgDef, stage.written3D, callbacks),
+  );
   container.appendChild(buildScalingPanel(stage.scaling, callbacks));
   container.appendChild(buildPlayerStartZPanel(stage.playerStartZ, callbacks));
 
@@ -170,8 +178,15 @@ function buildModelPanel(
   if (session.modelBytes !== null) {
     const fields = document.createElement("div");
     fields.className = "model-editor__field-grid";
-    const placementFields = [...modelOffsetFields(), ...modelScaleFields()];
-    for (const { field, label } of placementFields) {
+    const offsets = modelOffsetFields().map((entry) => ({
+      ...entry,
+      keys: ["modelSection", "modelOffset"] as const,
+    }));
+    const scales = modelScaleFields().map((entry) => ({
+      ...entry,
+      keys: ["modelSection", "modelScale"] as const,
+    }));
+    for (const { field, label, keys } of [...offsets, ...scales]) {
       fields.appendChild(
         buildNumericField({
           field: `model.${field}`,
@@ -181,6 +196,7 @@ function buildModelPanel(
             stage.model[field] = value;
             session.updateTransform();
           },
+          flags: { written3D: stage.written3D, keys },
           callbacks,
         }),
       );
@@ -411,6 +427,7 @@ function cameraFields(): readonly {
 
 function buildCameraPanel(
   bgDef: BGdef,
+  written3D: Written3DKeys,
   callbacks: PanelCallbacks,
 ): HTMLElement {
   const { session } = callbacks;
@@ -432,6 +449,7 @@ function buildCameraPanel(
           bgDef[field] = value;
           if (livePreview) session.updateCamera();
         },
+        flags: { written3D, keys: [field] },
         callbacks,
       }),
     );
@@ -552,7 +570,15 @@ interface NumericFieldOptions {
   read: () => number;
   /** Puts `value` in the stage (and in whatever draws it). Called by the commit, by undo and by redo. */
   write: (value: number) => void;
+  /** The presence flags the stage library keeps for this key: set with the value, put back by undo. */
+  flags?: { written3D: Written3DKeys; keys: readonly (keyof Written3DKeys)[] };
   callbacks: PanelCallbacks;
+}
+
+/** A field as undo and redo put it back: the value and the flags it sets. */
+interface FieldState {
+  value: number;
+  flags: boolean[];
 }
 
 /**
@@ -563,7 +589,7 @@ interface NumericFieldOptions {
  * live-preview effect (Offset/Scale/Camera Near/Far/fov, decision 004).
  */
 function buildNumericField(options: NumericFieldOptions): HTMLElement {
-  const { field, label, read, write, callbacks } = options;
+  const { field, label, read, write, flags, callbacks } = options;
   const wrapper = document.createElement("div");
   wrapper.className = "model-editor__field";
 
@@ -603,15 +629,25 @@ function buildNumericField(options: NumericFieldOptions): HTMLElement {
     errorEl.textContent = message;
   }
 
+  function readFlags(): boolean[] {
+    if (!flags) return [];
+    return flags.keys.map((key) => flags.written3D[key]);
+  }
+
   // Undo and redo may reach this field after a rebuild of the screen put
   // another input in its place: then the screen is built again from the stage.
-  function apply(value: number): void {
-    write(value);
+  function apply(state: FieldState): void {
+    write(state.value);
+    if (flags) {
+      flags.keys.forEach((key, index) => {
+        flags.written3D[key] = state.flags[index] ?? false;
+      });
+    }
     if (!callbacks.isShown(input)) {
       callbacks.rerender();
       return;
     }
-    input.value = String(value);
+    input.value = String(state.value);
     setInvalid(null);
   }
 
@@ -626,9 +662,19 @@ function buildNumericField(options: NumericFieldOptions): HTMLElement {
     setInvalid(null);
     const oldValue = read();
     if (value === oldValue) return;
-    apply(value);
+    const oldState: FieldState = { value: oldValue, flags: readFlags() };
+    const newState: FieldState = {
+      value,
+      flags: (flags?.keys ?? []).map(() => true),
+    };
+    apply(newState);
     callbacks.onChange(
-      fieldCommand({ oldValue, newValue: value, apply, coalesceKey: field }),
+      fieldCommand({
+        oldValue: oldState,
+        newValue: newState,
+        apply,
+        coalesceKey: field,
+      }),
     );
   });
 

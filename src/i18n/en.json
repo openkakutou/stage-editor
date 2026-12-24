@@ -120,7 +120,9 @@
     "fieldsHeading": "Element",
     "batchHeading": "{{count}} elements selected",
     "selectHint": "Select an element in the list, or click it on the stage, to edit its fields. Select several to edit them together.",
-    "deletedControllersNote": "{{count}} BG controller entries still name the removed id {{ids}}; they now name no element."
+    "deletedControllersNote": "{{count}} BG controller entries still name the removed id {{ids}}; they now name no element.",
+    "idLabel": "ID",
+    "controllersHeading": "Controllers"
   },
   "model": {
     "modelPlacementHeading": "3D Model Placement",
@@ -183,7 +185,8 @@
     "model": "This stage is a 3D model, and its file was not in the folder. Select it in the 3D section to see it here.",
     "label": "The stage as a match shows it. Click an element to select it.",
     "nothing": "Nothing to draw yet: give an element a sprite, or show a hidden layer.",
-    "openModel": "Open the 3D section"
+    "openModel": "Open the 3D section",
+    "tick": "Tick {{tick}}"
   },
   "shell": {
     "openStage": "Open another stage…",
@@ -206,7 +209,8 @@
     "layers": "Layers",
     "stage": "Stage",
     "model": "3D",
-    "keys": "Keys"
+    "keys": "Keys",
+    "controllers": "Controllers"
   },
   "layers": {
     "unnamed": "(unnamed)",
@@ -218,5 +222,72 @@
     "empty": "No layer yet: use Add to create the first BG element.",
     "add": "Add",
     "remove": "Remove"
+  },
+  "background": {
+    "play": "Play",
+    "pause": "Pause",
+    "step": "Step",
+    "reset": "Reset"
+  },
+  "bgctrl": {
+    "groupNumber": "Group {{n}}",
+    "groupRow": "{{name}} · {{count}} controllers",
+    "controllerRow": "{{type}} · time {{time}}",
+    "empty": "No controller yet: Add group, then Add controller, to make the stage move.",
+    "addGroup": "Add group",
+    "addController": "Add controller",
+    "duplicate": "Duplicate",
+    "remove": "Remove",
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "selectHint": "Select a group or a controller to edit it.",
+    "groupHeading": "Group",
+    "controllerHeading": "Controller",
+    "nameLabel": "Name",
+    "loopTimeLabel": "Loop time",
+    "loopTimeError": "A whole number of ticks, 0 or more, or empty for no loop.",
+    "loopTimeHelp": "Empty: no loop. 0 written: the group's controllers never fire (Ikemen GO).",
+    "groupTargetsHelp": "None checked: every element.",
+    "controllerTargetsHelp": "None checked: the group's elements.",
+    "typeLabel": "Type",
+    "timeLabel": "Time",
+    "timeHelp": "Start tick, or start, end, loop. Empty: tick 0.",
+    "positionLinkLabel": "Position link",
+    "positionLinkHelp": "Also moves the stage's own position (posset, posadd, sinx, siny).",
+    "otherParamHelp": "Kept as the file has it.",
+    "valuesHint": "{{count}} values, comma separated",
+    "targetsLabel": "Acts on",
+    "noElement": "no element",
+    "targetRow": "{{names}} (id {{id}})",
+    "error": {
+      "atMost": "At most {{count}} values.",
+      "whole": "A whole number is expected.",
+      "number": "A number is expected."
+    },
+    "param": {
+      "value": "Value",
+      "x": "X",
+      "y": "Y",
+      "add": "Add (r, g, b)",
+      "mul": "Multiply (r, g, b)",
+      "sinadd": "Sine add (r, g, b, period)",
+      "sinmul": "Sine multiply (r, g, b, period)",
+      "sincolor": "Sine colour (amplitude, period)",
+      "sinhue": "Sine hue (amplitude, period)",
+      "invertall": "Invert all",
+      "invertblend": "Invert blend",
+      "color": "Colour",
+      "hue": "Hue",
+      "source": "Source palette (group, index)",
+      "dest": "Destination palette (group, index)",
+      "name": "Shader name",
+      "shaderParam": "Shader parameter {{n}}",
+      "tex1_anim": "Texture 1 animation",
+      "tex1_spr": "Texture 1 sprite (group, image)",
+      "tex2_anim": "Texture 2 animation",
+      "tex2_spr": "Texture 2 sprite (group, image)",
+      "sctrlid": "Controller id"
+    },
+    "andMore": "and {{count}} more"
   }
 }

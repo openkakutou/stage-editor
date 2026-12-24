@@ -52,6 +52,15 @@ function stage(overrides: Partial<StageData> = {}): StageData {
     cameraBounds: { left: 0, right: 0, high: 0, low: 0 },
     stageBoundaries: { left: 0, right: 0, topBound: 0, bottomBound: 0 },
     model: model(),
+    written3D: {
+      modelSection: false,
+      modelOffset: false,
+      modelScale: false,
+      near: false,
+      far: false,
+      fov: false,
+      yShift: false,
+    },
     scaling: {
       depthToScreen: 1,
       topZ: 0,

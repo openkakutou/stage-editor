@@ -43,6 +43,15 @@ function emptyStage(spriteFile = "stage0.sff"): StageData {
       environment: "",
       environmentIntensity: 0,
     },
+    written3D: {
+      modelSection: false,
+      modelOffset: false,
+      modelScale: false,
+      near: false,
+      far: false,
+      fov: false,
+      yShift: false,
+    },
     scaling: {
       depthToScreen: 0,
       topZ: 0,
@@ -183,6 +192,17 @@ describe("hasUnsavedStageChanges", () => {
     expect(doc.stage.elements).toBeNull();
 
     doc.stage.elements = [];
+
+    expect(hasUnsavedStageChanges()).toBe(false);
+  });
+
+  it("counts a stage with no BG controller group and one with an empty list as the same, as it does for elements", () => {
+    const doc = loaded("stage.def");
+    doc.stage.bgCtrlDefs = null;
+    setStageDocument(doc);
+    const stage = doc.stage;
+
+    stage.bgCtrlDefs = [];
 
     expect(hasUnsavedStageChanges()).toBe(false);
   });

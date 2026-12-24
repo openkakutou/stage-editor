@@ -14,6 +14,12 @@ import {
   markStageDocumentSaved,
   setStageDocument,
 } from "./document/stage-document-store.ts";
+import {
+  type BgCtrlEditorHandle,
+  controllerLabel,
+  renderBgCtrlEditor,
+} from "./editor/bgctrl-editor.ts";
+import { controllersTargeting } from "./editor/bgctrl-model.ts";
 import { renderCharacteristicsEditor } from "./editor/characteristics-editor.ts";
 import type { ElementsEditorHandle } from "./editor/elements-editor.ts";
 import { renderElementsEditor } from "./editor/elements-editor.ts";
@@ -56,7 +62,7 @@ import {
 import { renderStagePreview } from "./viewer/stage-preview.ts";
 import type { StagePreviewHandle } from "./viewer/stage-preview.ts";
 import { loadSpriteSheet } from "./wasm/bridge.ts";
-import type { BGElement, SpriteGroup } from "./wasm/types.ts";
+import type { BGCtrl, BGElement, SpriteGroup } from "./wasm/types.ts";
 import { renderNewStageWizard } from "./wizard/new-stage-wizard.ts";
 
 // The app's own brand name -- a proper noun, deliberately never translated,
@@ -145,6 +151,12 @@ export function renderApp(
   // (called by the undo/redo controls as soon as they exist, so declared first).
   let previewHandle: StagePreviewHandle | undefined;
   let layerPanelHandle: LayerPanelHandle | undefined;
+  /** The panel of the BG controllers; its own edits do not build it again (a rebuild on a blur would take the focus away). */
+  let bgCtrlHandle: BgCtrlEditorHandle | undefined;
+  let bgCtrlEditing = false;
+  /** Whether the Controllers tab is the one shown: the stage then outlines what the selected controller acts on. */
+  let controllersTabActive = false;
+  let controllerTargets: number[] = [];
   /** The open stage's 3D model and its one renderer: drawn in the middle, edited in the 3D tab, freed when another stage is opened. */
   let modelSession: ModelSession | undefined;
   let visibility: LayerVisibility = INITIAL_VISIBILITY;
@@ -276,6 +288,7 @@ export function renderApp(
   workspace.className = "workspace";
   workspace.hidden = true;
   const layersContainer = document.createElement("div");
+  const bgCtrlContainer = document.createElement("div");
   const previewContainer = document.createElement("div");
   previewContainer.className = "workspace__stage";
   const characteristicsContainer = document.createElement("div");
@@ -318,6 +331,14 @@ export function renderApp(
     return indices;
   }
 
+  /** The stage outlines the selected elements, or what the selected controller acts on while the Controllers tab is shown. */
+  function showOutlines(): void {
+    const elements = getStageDocument()?.stage.elements ?? [];
+    previewHandle?.setSelected(
+      controllersTabActive ? controllerTargets : selectedIndices(elements),
+    );
+  }
+
   /** Whatever shows the document follows an edit, an undo or a redo: the unsaved mark, the layers, the drawing. */
   function documentChanged(): void {
     showUnsavedState();
@@ -331,7 +352,8 @@ export function renderApp(
     const indices = selectedIndices(elements);
     layerPanelHandle?.setElements(elements);
     layerPanelHandle?.setSelection(indices);
-    previewHandle?.setSelected(indices);
+    if (!bgCtrlEditing) bgCtrlHandle?.refresh();
+    showOutlines();
     previewHandle?.refresh();
   }
 
@@ -423,7 +445,28 @@ export function renderApp(
           onSelectionChange: () => {
             const indices = selectedIndices(doc.stage.elements ?? []);
             layerPanelHandle?.setSelection(indices);
-            previewHandle?.setSelected(indices);
+            showOutlines();
+          },
+          controllersOf: (element) => {
+            const stageData = doc.stage;
+            const index = (stageData.elements ?? []).indexOf(element);
+            const groups = stageData.bgCtrlDefs ?? [];
+            return controllersTargeting(
+              stageData.elements ?? [],
+              groups,
+              index,
+            ).map((place) => ({
+              place,
+              label: controllerLabel(
+                (groups[place.group]?.controllers ?? [])[
+                  place.controller
+                ] as BGCtrl,
+              ),
+            }));
+          },
+          onOpenController: (place) => {
+            openSection("controllers");
+            bgCtrlHandle?.select(place);
           },
           onChange: (command) => {
             commandStack.push(command);
@@ -437,9 +480,22 @@ export function renderApp(
     selectionChanged = () => {
       const indices = selectedIndices(doc.stage.elements ?? []);
       layerPanelHandle?.setSelection(indices);
-      previewHandle?.setSelected(indices);
+      showOutlines();
       rerenderElements?.();
     };
+
+    bgCtrlHandle?.dispose();
+    bgCtrlHandle = renderBgCtrlEditor(bgCtrlContainer, doc.stage, {
+      onChange: (command) => {
+        bgCtrlEditing = true;
+        handleEditCommand(command);
+        bgCtrlEditing = false;
+      },
+      onTargetsChange: (indices) => {
+        controllerTargets = indices;
+        showOutlines();
+      },
+    });
 
     previewHandle?.dispose();
     previewHandle = renderStagePreview(
@@ -630,6 +686,11 @@ export function renderApp(
       container: layersContainer,
     },
     {
+      key: "controllers",
+      label: ["workspace.controllers", "Controllers"],
+      container: bgCtrlContainer,
+    },
+    {
       key: "stage",
       label: ["workspace.stage", "Stage"],
       container: characteristicsContainer,
@@ -664,12 +725,22 @@ export function renderApp(
   shell.appendChild(main);
 
   /** `<wuik-tabs>` has no API to select a tab: its rendered tab button is activated, as a click does. */
-  function openModelSection(): void {
-    const index = sections.findIndex((section) => section.key === "model");
+  function openSection(key: (typeof sections)[number]["key"]): void {
+    const index = sections.findIndex((section) => section.key === key);
     const buttons =
       tabs.shadowRoot?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
     buttons?.[index]?.click();
   }
+
+  function openModelSection(): void {
+    openSection("model");
+  }
+
+  tabs.addEventListener("wuik-tab-change", (event) => {
+    const { index } = (event as CustomEvent<{ index: number }>).detail;
+    controllersTabActive = sections[index]?.key === "controllers";
+    showOutlines();
+  });
 
   /** `<wuik-tabs>` has no relabel API: the panel and its rendered tab button are rewritten in place. */
   function retranslateTabs(): void {

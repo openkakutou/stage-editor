@@ -45,6 +45,15 @@ function stage(modelOverrides: Partial<Model> = {}): StageData {
       environmentIntensity: 1,
       ...modelOverrides,
     },
+    written3D: {
+      modelSection: false,
+      modelOffset: false,
+      modelScale: false,
+      near: false,
+      far: false,
+      fov: false,
+      yShift: false,
+    },
     scaling: {
       depthToScreen: 1,
       topZ: 0,

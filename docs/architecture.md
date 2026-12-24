@@ -220,6 +220,33 @@ baselines caught (see `.vibe/decisions/010` and `docs/testing.md`'s
 gets the fallback; the raw stored field (and the number shown in the Scale
 input) stays at `0` until the user sets it, exactly like the camera fields.
 
+## BG controllers and playback (backlog item 014)
+
+```mermaid
+flowchart LR
+    model["bgctrl-model.ts\ntypes, keys, targets"] --> panel["bgctrl-editor.ts\nthe Controllers tab"]
+    panel -->|"Command: the list of groups\nas it was and as it is"| history["shared CommandStack"]
+    panel -->|"elements acted on"| preview["stage-preview.ts"]
+    elements["elements-editor.ts\nID, its controllers"] -->|"open a controller"| panel
+    preview -->|"openStage once,\ndrawStage(handle, tick)"| wasm["stage module"]
+```
+
+`bgctrl-model.ts` is pure: the thirteen controller types and the keys each
+reads (Ikemen GO `stage.go` 911-1036, cited in the file), how many values and
+of which kind, the checks, `time` and `looptime` as typed, and which elements a
+controller acts on (`elementsTargeted`, `controllersTargeting`). The values are
+the raw text the library keeps in `BGCtrl.params`. `bgctrl-editor.ts` is the
+tab: one list (one Tab stop), the operations, the fields, the elements chosen
+by name; every edit is one `Command` holding the list of groups before and
+after. `main.ts` outlines what the selected controller acts on while the tab
+is shown, and refreshes the panel after edits made elsewhere (not after its
+own).
+
+The stage drawing plays: `stage-preview.ts` holds a tick that is not part of the
+stage (playing never marks it unsaved), opens the stage once and asks
+`drawStage(handle, tick)` for each frame; an edit opens it again and draws at
+the same tick. See `.vibe/decisions/016`.
+
 ## WebAssembly dependency
 
 `public/wasm/` (the `stage.wasm` binary and its `wasm_exec.js` loader) is

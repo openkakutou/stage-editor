@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-24
+
+### Added
+
+- A "Controllers" tab beside the layers: the BG controller groups and their controllers as one list (arrows, one Tab stop) with Add, Duplicate, Remove and Move; the keys of each type Ikemen GO reads as typed fields with their errors beside them; the elements a controller acts on chosen by name and outlined on the stage. An element's fields have an ID, and list the controllers that act on it. Every edit is one undo step and changes its own lines of the file.
+- The stage preview plays: Play, Pause, Step, Reset and the tick, drawn by the stage library's controllers. An edit is seen moving; playing never marks the stage unsaved.
+
+### Fixed
+
+- Editing a 3D key the file does not write (near, far, field of view, Y shift, the model's offset or scale) was refused at Save; the editor now sets the library's presence flag with the value, and undo clears it.
+
 ## [0.15.0] - 2026-12-24
 
 ### Added
@@ -138,7 +149,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The app now uses the shared OpenKakutou design system for its layout and visual style, and can load and save a stage file (background, camera, and layer data) through the underlying stage library — the on-screen file loading, editing, and save screens themselves come in later updates.
 
-[Unreleased]: https://github.com/openkakutou/stage-editor/compare/v0.15.0...HEAD
+[Unreleased]: https://github.com/openkakutou/stage-editor/compare/v0.16.0...HEAD
+[0.16.0]: https://github.com/openkakutou/stage-editor/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/openkakutou/stage-editor/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/openkakutou/stage-editor/compare/v0.13.1...v0.14.0
 [0.13.1]: https://github.com/openkakutou/stage-editor/compare/v0.13.0...v0.13.1

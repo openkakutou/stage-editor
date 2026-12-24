@@ -27,6 +27,12 @@ import {
 import type { BGCamera, DrawnLayer, Sprite, StageData } from "../wasm/types.ts";
 import { GAME_VIEW, canvasFactor } from "./background-camera.ts";
 import {
+  INITIAL_PLAYBACK_STATE,
+  type PlaybackState,
+  advancePlayback,
+  stepPlayback,
+} from "./background-composition.ts";
+import {
   type DrawCommand,
   type ResolvedSpritePixels,
   buildDrawPlan,
@@ -41,6 +47,7 @@ import {
   type LayerVisibility,
   isLayerVisible,
 } from "./layer-visibility.ts";
+import { buildTransportControls } from "./preview-controls.ts";
 import { canvasPointFromClient, pickElementAt } from "./stage-hit.ts";
 
 export interface StagePreviewOptions {
@@ -61,6 +68,10 @@ export interface StagePreviewOptions {
   ) => void;
   /** The 3D model drawn behind the canvas, for a stage that has one. */
   model?: ModelLayer;
+  /** Schedules the next playback frame. Defaults to the real global; injectable for deterministic testing. */
+  requestAnimationFrame?: (callback: FrameRequestCallback) => number;
+  /** Cancels a scheduled playback frame. Defaults to the real global; injectable for deterministic testing. */
+  cancelAnimationFrame?: (handle: number) => void;
   /** Called with the element index when the user clicks an element on the stage. */
   onSelect?: (index: number) => void;
   /** Opens the section where a 3D stage's model file is chosen, when the folder did not give it. */
@@ -119,7 +130,12 @@ export function renderStagePreview(
   canvas.setAttribute("role", "img");
   if (options.model) stack.append(options.model.element);
   stack.append(canvas);
-  root.append(stack, note);
+  const controls = document.createElement("div");
+  controls.className = "stage-preview__controls";
+  const tickLabel = document.createElement("span");
+  tickLabel.className = "stage-preview__tick";
+  const localeRefreshers: Array<() => void> = [];
+  root.append(stack, note, controls);
 
   let spriteMeta = new Map<string, Sprite>();
   const pixels = new Map<string, ResolvedSpritePixels>();
@@ -128,6 +144,17 @@ export function renderStagePreview(
   let selected: readonly number[] = [];
   let visibility: LayerVisibility = INITIAL_VISIBILITY;
   let handle: number | null = null;
+  /** Where the playback is: never part of the stage, so playing leaves the document as it is. */
+  let playback: PlaybackState = INITIAL_PLAYBACK_STATE;
+  let playing = false;
+  let lastFrameTimestamp: number | null = null;
+  let frameHandle: number | null = null;
+  const requestFrame =
+    options.requestAnimationFrame ??
+    globalThis.requestAnimationFrame.bind(globalThis);
+  const cancelFrame =
+    options.cancelAnimationFrame ??
+    globalThis.cancelAnimationFrame.bind(globalThis);
   let disposed = false;
   let sheetLoaded = sffBytes === null;
 
@@ -143,6 +170,7 @@ export function renderStagePreview(
     const nothingToShow = noElements && !modelShown;
     if (options.model) options.model.element.hidden = !modelShown;
     stack.hidden = nothingToShow;
+    controls.hidden = nothingToShow;
     stack.classList.toggle("stage-preview__stack--model", modelShown);
     canvas.hidden = noElements;
     note.hidden = !nothingToShow;
@@ -242,9 +270,14 @@ export function renderStagePreview(
     const previous = handle;
     handle = opened.handle;
     if (previous !== null) await closeStage(previous, options.bridgeOptions);
+    await drawCurrentTick(opened.handle);
+  }
+
+  /** Asks the opened stage for the layers of the tick the playback is on. */
+  async function drawCurrentTick(opened: number): Promise<void> {
     const drawn = await drawStage(
-      opened.handle,
-      0,
+      opened,
+      Math.floor(playback.elapsedTicksExact),
       layersCamera(),
       GAME_VIEW,
       options.bridgeOptions,
@@ -259,6 +292,7 @@ export function renderStagePreview(
     const nothing = plan.length === 0 && !hasModelLayer();
     note.hidden = !nothing;
     stack.hidden = nothing;
+    controls.hidden = nothing;
     canvas.hidden = nothing;
     if (nothing) {
       modelButton.hidden = true;
@@ -286,12 +320,14 @@ export function renderStagePreview(
     showNothingDrawn();
   }
 
-  async function redraw(): Promise<void> {
+  /** `reopen`: the stage may have changed, give it to the module again; a frame of the playback only asks for the next tick. */
+  async function redraw(reopen: boolean): Promise<void> {
     showNote();
     if (disposed || (stage.elements ?? []).length === 0) return;
     try {
       await decodeMissingSprites();
-      await placeLayers();
+      if (reopen || handle === null) await placeLayers();
+      else await drawCurrentTick(handle);
     } catch {
       // The module could not answer: the last layers stay on the canvas.
     }
@@ -302,19 +338,73 @@ export function renderStagePreview(
   // running asks for one more draw after it, never for one per keystroke.
   let running: Promise<void> | null = null;
   let again = false;
-  function schedule(): void {
+  let reopenAgain = false;
+  function schedule(reopen = true): void {
     if (running !== null) {
       again = true;
+      reopenAgain = reopenAgain || reopen;
       return;
     }
     running = (async () => {
+      let reopenNow = reopen;
       do {
         again = false;
-        await redraw();
+        await redraw(reopenNow);
+        reopenNow = reopenAgain;
+        reopenAgain = false;
       } while (again);
       running = null;
     })();
   }
+
+  function showTick(): void {
+    tickLabel.textContent = t("stagePreview.tick", "Tick {{tick}}", {
+      tick: String(Math.floor(playback.elapsedTicksExact)),
+    });
+  }
+
+  function onFrame(timestamp: number): void {
+    frameHandle = null;
+    if (!playing || disposed) return;
+    const gap =
+      lastFrameTimestamp === null ? 0 : timestamp - lastFrameTimestamp;
+    lastFrameTimestamp = timestamp;
+    playback = advancePlayback(playback, gap);
+    showTick();
+    schedule(false);
+    frameHandle = requestFrame(onFrame);
+  }
+
+  const transport = buildTransportControls(
+    {
+      onTogglePlay: () => {
+        playing = !playing;
+        transport.showPlaying(playing);
+        if (playing) {
+          // A resume never counts the time spent paused.
+          lastFrameTimestamp = null;
+          frameHandle = requestFrame(onFrame);
+        } else if (frameHandle !== null) {
+          cancelFrame(frameHandle);
+          frameHandle = null;
+        }
+      },
+      onStep: () => {
+        playback = stepPlayback(playback);
+        showTick();
+        schedule(false);
+      },
+      onReset: () => {
+        playback = INITIAL_PLAYBACK_STATE;
+        lastFrameTimestamp = null;
+        showTick();
+        schedule(false);
+      },
+    },
+    localeRefreshers,
+  );
+  controls.append(transport.element, tickLabel);
+  showTick();
 
   // A click anywhere in the box picks the element under it (the canvas may
   // let the pointer through to the model behind it, which turns on a drag):
@@ -351,11 +441,13 @@ export function renderStagePreview(
   const unsubscribeLocale = onLocaleChange(() => {
     describe();
     showNote();
+    showTick();
+    for (const refresh of localeRefreshers) refresh();
   });
   schedule();
 
   return {
-    refresh: schedule,
+    refresh: () => schedule(true),
     setSelected(index) {
       selected = index;
       if (!disposed) drawComposition(canvas, plan, selected, hasModelLayer());
@@ -369,6 +461,9 @@ export function renderStagePreview(
     },
     dispose() {
       disposed = true;
+      playing = false;
+      if (frameHandle !== null) cancelFrame(frameHandle);
+      frameHandle = null;
       unsubscribeLocale();
       if (handle !== null) {
         void closeStage(handle, options.bridgeOptions);

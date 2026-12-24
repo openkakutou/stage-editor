@@ -64,6 +64,7 @@ import {
   applyPositionOffset,
   applySpriteReassignment,
 } from "./bg-element-batch-edit.ts";
+import type { ControllerPlace } from "./bgctrl-model.ts";
 import { controllersNamingElements } from "./bgctrl-references.ts";
 import { fieldCommand } from "./field-command.ts";
 
@@ -108,6 +109,12 @@ export interface ElementsEditorOptions {
   deletionStatus?: { text: string | null };
   /** Called with an undo/redo Command after any committed edit — add, remove, a field change, a type switch, or a batch apply (backlog item 008). */
   onChange?: (command: Command) => void;
+  /** The BG controllers that act on an element (their place and the row text), listed under its fields (backlog item 014). */
+  controllersOf?: (
+    element: BGElement,
+  ) => readonly { place: ControllerPlace; label: string }[];
+  /** The user chose one of those controllers. */
+  onOpenController?: (place: ControllerPlace) => void;
 }
 
 // A stable per-element id for undo/redo coalesce keys only (backlog item
@@ -454,6 +461,8 @@ export function renderElementsEditor(
     body.className = "elements-editor__body";
     buildBody(body, el, spriteGroups, summary, rerender, onChange);
     panel.append(summary, body);
+    const controllers = buildControllersList(el, options);
+    if (controllers !== null) panel.appendChild(controllers);
   } else {
     refreshBatchToolbar();
   }
@@ -663,6 +672,19 @@ function buildBody(
 
   body.appendChild(
     buildNumericField(
+      "id",
+      t("elements.idLabel", "ID"),
+      el.id ?? 0,
+      (v) => {
+        el.id = v;
+      },
+      onChange,
+      coalesceKey("id"),
+    ),
+  );
+
+  body.appendChild(
+    buildNumericField(
       "startX",
       t("elements.startXLabel", "Start X"),
       el.startX,
@@ -763,6 +785,30 @@ function buildBody(
       coalesceKey("tileSpacingY"),
     ),
   );
+}
+
+/** The BG controllers that act on the element, one button each; `null` when none does. */
+function buildControllersList(
+  el: BGElement,
+  options: ElementsEditorOptions,
+): HTMLElement | null {
+  const found = options.controllersOf?.(el) ?? [];
+  if (found.length === 0) return null;
+  const section = document.createElement("div");
+  section.className = "elements-editor__controllers";
+  const heading = document.createElement("h3");
+  heading.className = "elements-editor__controllers-heading";
+  heading.textContent = t("elements.controllersHeading", "Controllers");
+  section.appendChild(heading);
+  for (const { place, label } of found) {
+    const button = document.createElement("wuik-button");
+    button.setAttribute("variant", "secondary");
+    button.dataset.openController = `${place.group}.${place.controller}`;
+    button.textContent = label;
+    button.addEventListener("click", () => options.onOpenController?.(place));
+    section.appendChild(button);
+  }
+  return section;
 }
 
 function wrapField(label: string, control: HTMLElement): HTMLElement {

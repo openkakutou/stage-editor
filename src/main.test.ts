@@ -1130,3 +1130,111 @@ describe("renderApp — the 3D model in the middle (backlog item 019)", () => {
     expect(drawn?.[2]).toEqual([0, 1]);
   });
 });
+
+describe("renderApp — the BG controllers (backlog item 014)", () => {
+  function openTemplate(): HTMLElement {
+    resetStageDocumentForTests();
+    resetCommandStackForTests();
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+    renderApp(root, "0.1.0");
+    root
+      .querySelector<HTMLElement>('[data-action="new-stage-template"]')
+      ?.click();
+    return root;
+  }
+
+  function tabChange(root: HTMLElement, index: number): void {
+    root.querySelector("wuik-tabs")?.dispatchEvent(
+      new CustomEvent("wuik-tab-change", {
+        bubbles: true,
+        detail: { index, trigger: "activation" },
+      }),
+    );
+  }
+
+  it("has a Controllers tab next to Layers, and an edit there is one undoable step on the shared history", () => {
+    const root = openTemplate();
+    const labels = [...root.querySelectorAll("wuik-tab-panel")].map((panel) =>
+      panel.getAttribute("label"),
+    );
+    expect(labels.slice(0, 2)).toEqual(["Layers", "Controllers"]);
+
+    root
+      .querySelector<HTMLElement>('[data-action="add-bgctrl-group"]')
+      ?.click();
+
+    expect(getStageDocument()?.stage.bgCtrlDefs).toHaveLength(1);
+    expect(root.querySelector<HTMLElement>(".app-unsaved")?.dataset.state).toBe(
+      "unsaved",
+    );
+    undoButton(root).click();
+    expect(getStageDocument()?.stage.bgCtrlDefs ?? []).toHaveLength(0);
+    expect(root.querySelector<HTMLElement>(".app-unsaved")?.dataset.state).toBe(
+      "saved",
+    );
+  });
+
+  it("outlines on the stage what the selected controller acts on, only while its tab is shown", () => {
+    const root = openTemplate();
+    root
+      .querySelector<HTMLElement>('[data-action="add-bgctrl-group"]')
+      ?.click();
+    root.querySelector<HTMLElement>('[data-action="add-bgctrl"]')?.click();
+    const drawn = () =>
+      vi.mocked(defaultDrawComposition).mock.calls.at(-1)?.[2];
+
+    tabChange(root, 1);
+    expect(drawn()).toEqual([0, 1]); // no list at all: every element
+
+    tabChange(root, 0);
+    expect(drawn()).toEqual([]); // back to the selected elements: none
+  });
+
+  it("does not take the focus from a field when its edit is committed (the panel is not built again)", () => {
+    const root = openTemplate();
+    root
+      .querySelector<HTMLElement>('[data-action="add-bgctrl-group"]')
+      ?.click();
+    root.querySelector<HTMLElement>('[data-action="add-bgctrl"]')?.click();
+    const time = root.querySelector<HTMLInputElement>(
+      '[data-field="bgctrl-time"]',
+    );
+    if (!time) throw new Error("no time field");
+
+    time.value = "12";
+    time.dispatchEvent(new Event("blur"));
+
+    expect(root.querySelector('[data-field="bgctrl-time"]')).toBe(time);
+  });
+
+  it("lists, under an element's fields, the controllers that act on it, and opens one in the Controllers tab", () => {
+    const root = openTemplate();
+    const stage = getStageDocument()?.stage;
+    if (!stage) throw new Error("no stage");
+    const first = (stage.elements ?? [])[0];
+    if (!first) throw new Error("no element");
+    first.id = 5;
+    stage.bgCtrlDefs = [
+      {
+        name: "wind",
+        ctrlIds: [5],
+        loopTime: 0,
+        controllers: [{ type: "posadd", ctrlIds: null, time: 3, params: null }],
+      },
+    ];
+    root.querySelector<HTMLElement>('[data-action="add-bgctrl-group"]'); // the panel reads the stage when built
+    const rows = root.querySelectorAll<HTMLElement>(
+      "wuik-list-row[data-element-index]",
+    );
+    rows[0]?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+
+    const open = root.querySelector<HTMLElement>("[data-open-controller]");
+    expect(open?.textContent).toBe("posadd · time 3");
+    open?.click();
+
+    expect(
+      root.querySelector<HTMLInputElement>('[data-field="bgctrl-type"]')?.value,
+    ).toBe("posadd");
+  });
+});

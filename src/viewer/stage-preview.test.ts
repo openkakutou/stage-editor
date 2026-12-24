@@ -623,3 +623,249 @@ describe("renderStagePreview — the 3D model of a 3D stage (backlog item 019)",
     expect(onSelect).not.toHaveBeenCalled();
   });
 });
+
+/** A frame clock the test turns by hand. */
+function manualFrames() {
+  let next = 1;
+  const pending = new Map<number, FrameRequestCallback>();
+  return {
+    requestAnimationFrame: vi.fn((callback: FrameRequestCallback) => {
+      const handle = next;
+      next += 1;
+      pending.set(handle, callback);
+      return handle;
+    }),
+    cancelAnimationFrame: vi.fn((handle: number) => {
+      pending.delete(handle);
+    }),
+    /** Runs the frame asked for, as the browser would at `timestamp` ms. */
+    async frame(timestamp: number): Promise<void> {
+      const entry = [...pending.entries()][0];
+      if (!entry) throw new Error("no frame asked for");
+      pending.delete(entry[0]);
+      entry[1](timestamp);
+      await Promise.resolve();
+    },
+    get pending(): number {
+      return pending.size;
+    },
+  };
+}
+
+function control(root: HTMLElement, label: RegExp): HTMLElement {
+  const found = [...root.querySelectorAll<HTMLElement>("wuik-button")].find(
+    (button) => label.test(button.textContent ?? ""),
+  );
+  if (!found) throw new Error(`no button ${label}`);
+  return found;
+}
+
+function ticksDrawn(drawStage: unknown): number[] {
+  return (drawStage as ReturnType<typeof vi.fn>).mock.calls.map(
+    (call) => call[1] as number,
+  );
+}
+
+describe("renderStagePreview — playback (backlog item 014)", () => {
+  it("shows Play, Step and Reset and the tick, which is 0 at the start", async () => {
+    const { options } = fakes();
+    const root = document.createElement("div");
+    const preview = renderStagePreview(
+      root,
+      stage([element()]),
+      new Uint8Array(1),
+      options,
+    );
+    await preview.idle();
+
+    expect(control(root, /^Play$/)).not.toBeNull();
+    expect(control(root, /^Step$/)).not.toBeNull();
+    expect(control(root, /^Reset$/)).not.toBeNull();
+    expect(root.querySelector(".stage-preview__tick")?.textContent).toBe(
+      "Tick 0",
+    );
+  });
+
+  it("steps one tick at a time without giving the module the stage again", async () => {
+    const { options } = fakes();
+    const root = document.createElement("div");
+    const preview = renderStagePreview(
+      root,
+      stage([element()]),
+      new Uint8Array(1),
+      options,
+    );
+    await preview.idle();
+
+    control(root, /^Step$/).click();
+    await preview.idle();
+    control(root, /^Step$/).click();
+    await preview.idle();
+
+    expect(ticksDrawn(options.drawStage)).toEqual([0, 1, 2]);
+    expect(options.openStage).toHaveBeenCalledTimes(1);
+    expect(root.querySelector(".stage-preview__tick")?.textContent).toBe(
+      "Tick 2",
+    );
+  });
+
+  it("plays at 60 ticks a second of real time, the longest gap counting 100 ms, and pauses", async () => {
+    const { options } = fakes();
+    const frames = manualFrames();
+    const root = document.createElement("div");
+    const preview = renderStagePreview(
+      root,
+      stage([element()]),
+      new Uint8Array(1),
+      {
+        ...options,
+        requestAnimationFrame: frames.requestAnimationFrame,
+        cancelAnimationFrame: frames.cancelAnimationFrame,
+      },
+    );
+    await preview.idle();
+
+    control(root, /^Play$/).click();
+    expect(control(root, /^Pause$/)).not.toBeNull();
+    await frames.frame(1000); // the first frame has no gap to measure
+    await preview.idle();
+    await frames.frame(1050); // 50 ms: 3 ticks
+    await preview.idle();
+    await frames.frame(1650); // 600 ms, counted as 100 ms: 6 ticks
+    await preview.idle();
+
+    expect(ticksDrawn(options.drawStage)).toEqual([0, 0, 3, 9]);
+    expect(root.querySelector(".stage-preview__tick")?.textContent).toBe(
+      "Tick 9",
+    );
+
+    control(root, /^Pause$/).click();
+    expect(frames.pending).toBe(0);
+    expect(control(root, /^Step$/).hasAttribute("disabled")).toBe(false);
+  });
+
+  it("takes Step away while it plays", async () => {
+    const { options } = fakes();
+    const frames = manualFrames();
+    const root = document.createElement("div");
+    const preview = renderStagePreview(
+      root,
+      stage([element()]),
+      new Uint8Array(1),
+      {
+        ...options,
+        requestAnimationFrame: frames.requestAnimationFrame,
+        cancelAnimationFrame: frames.cancelAnimationFrame,
+      },
+    );
+    await preview.idle();
+
+    control(root, /^Play$/).click();
+
+    expect(control(root, /^Step$/).hasAttribute("disabled")).toBe(true);
+  });
+
+  it("puts the tick back to 0 on Reset", async () => {
+    const { options } = fakes();
+    const root = document.createElement("div");
+    const preview = renderStagePreview(
+      root,
+      stage([element()]),
+      new Uint8Array(1),
+      options,
+    );
+    await preview.idle();
+    control(root, /^Step$/).click();
+    await preview.idle();
+    control(root, /^Step$/).click();
+    await preview.idle();
+
+    control(root, /^Reset$/).click();
+    await preview.idle();
+
+    expect(ticksDrawn(options.drawStage).at(-1)).toBe(0);
+    expect(root.querySelector(".stage-preview__tick")?.textContent).toBe(
+      "Tick 0",
+    );
+  });
+
+  it("shows an edit at the tick it is on: the stage is given again, and drawn at that tick", async () => {
+    const { options, openedWith } = fakes();
+    const root = document.createElement("div");
+    const data = stage([element()]);
+    const preview = renderStagePreview(root, data, new Uint8Array(1), options);
+    await preview.idle();
+    control(root, /^Step$/).click();
+    await preview.idle();
+    control(root, /^Step$/).click();
+    await preview.idle();
+
+    const edited = (data.elements as BGElement[])[0];
+    if (!edited) throw new Error("no element");
+    edited.startX = 40;
+    preview.refresh();
+    await preview.idle();
+
+    expect(openedWith).toHaveLength(2);
+    expect(ticksDrawn(options.drawStage).at(-1)).toBe(2);
+  });
+
+  it("never changes the stage: playing, stepping and resetting leave it as it was", async () => {
+    const { options } = fakes();
+    const frames = manualFrames();
+    const root = document.createElement("div");
+    const data = stage([element()]);
+    const before = JSON.stringify(data);
+    const preview = renderStagePreview(root, data, new Uint8Array(1), {
+      ...options,
+      requestAnimationFrame: frames.requestAnimationFrame,
+      cancelAnimationFrame: frames.cancelAnimationFrame,
+    });
+    await preview.idle();
+
+    control(root, /^Step$/).click();
+    await preview.idle();
+    control(root, /^Play$/).click();
+    await frames.frame(0);
+    await frames.frame(80);
+    await preview.idle();
+    control(root, /^Pause$/).click();
+    control(root, /^Reset$/).click();
+    await preview.idle();
+
+    expect(JSON.stringify(data)).toBe(before);
+  });
+
+  it("stops asking for frames once disposed", async () => {
+    const { options } = fakes();
+    const frames = manualFrames();
+    const root = document.createElement("div");
+    const preview = renderStagePreview(
+      root,
+      stage([element()]),
+      new Uint8Array(1),
+      {
+        ...options,
+        requestAnimationFrame: frames.requestAnimationFrame,
+        cancelAnimationFrame: frames.cancelAnimationFrame,
+      },
+    );
+    await preview.idle();
+    control(root, /^Play$/).click();
+
+    preview.dispose();
+
+    expect(frames.pending).toBe(0);
+  });
+
+  it("has no controls to show while there is nothing to draw", () => {
+    const { options } = fakes();
+    const root = document.createElement("div");
+
+    renderStagePreview(root, stage([]), new Uint8Array(1), options);
+
+    expect(
+      root.querySelector<HTMLElement>(".stage-preview__controls")?.hidden,
+    ).toBe(true);
+  });
+});

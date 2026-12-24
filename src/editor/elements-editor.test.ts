@@ -88,6 +88,15 @@ function stageWith(elements: BGElement[] | null): StageData {
       environment: "",
       environmentIntensity: 0,
     },
+    written3D: {
+      modelSection: false,
+      modelOffset: false,
+      modelScale: false,
+      near: false,
+      far: false,
+      fov: false,
+      yShift: false,
+    },
     scaling: {
       depthToScreen: 0,
       topZ: 0,
@@ -987,5 +996,64 @@ describe("renderElementsEditor — localized rendering (backlog item 010)", () =
     expect(root.querySelector('[data-field="name"]')).not.toBeNull();
 
     await i18n.changeLanguage("en");
+  });
+});
+
+describe("renderElementsEditor — the element's id and its controllers (backlog item 014)", () => {
+  it("edits the id BG controllers name the element by, one undoable step", () => {
+    const root = document.createElement("div");
+    const stage = stageWith([element({ name: "sky" })]);
+    const history = new CommandStack();
+    renderElementsEditor(root, stage, oneSpriteGroup, {
+      selectedElements: pick(stage, 0),
+      onChange: (command) => history.push(command),
+    });
+    const input = root.querySelector<HTMLInputElement>('[data-field="id"]');
+    expect(input?.value).toBe("0");
+
+    typeInto(root, "id", "7", "blur");
+
+    expect(stage.elements?.[0]?.id).toBe(7);
+    history.undo();
+    expect(stage.elements?.[0]?.id ?? 0).toBe(0);
+    expect(input?.value).toBe("0");
+  });
+
+  it("lists the controllers that act on the element and opens one on a click", () => {
+    const root = document.createElement("div");
+    const stage = stageWith([element({ name: "sky" })]);
+    const opened: unknown[] = [];
+    renderElementsEditor(root, stage, oneSpriteGroup, {
+      selectedElements: pick(stage, 0),
+      controllersOf: () => [
+        { place: { group: 1, controller: 2 }, label: "posadd · time 5" },
+        { place: { group: 0, controller: 0 }, label: "visible" },
+      ],
+      onOpenController: (place) => opened.push(place),
+    });
+
+    const buttons = [
+      ...root.querySelectorAll<HTMLElement>("[data-open-controller]"),
+    ];
+    expect(buttons.map((button) => button.textContent)).toEqual([
+      "posadd · time 5",
+      "visible",
+    ]);
+    buttons[0]?.click();
+
+    expect(opened).toEqual([{ group: 1, controller: 2 }]);
+  });
+
+  it("shows no list when no controller acts on the element", () => {
+    const root = document.createElement("div");
+    const stage = stageWith([element({ name: "sky" })]);
+
+    renderElementsEditor(root, stage, oneSpriteGroup, {
+      selectedElements: pick(stage, 0),
+      controllersOf: () => [],
+      onOpenController: () => {},
+    });
+
+    expect(root.querySelector(".elements-editor__controllers")).toBeNull();
   });
 });

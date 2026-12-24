@@ -176,6 +176,15 @@ describe("saveStage", () => {
         environment: "",
         environmentIntensity: 0,
       },
+      written3D: {
+        modelSection: false,
+        modelOffset: false,
+        modelScale: false,
+        near: false,
+        far: false,
+        fov: false,
+        yShift: false,
+      },
       scaling: {
         depthToScreen: 0,
         topZ: 0,
