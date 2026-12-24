@@ -175,6 +175,9 @@ export interface BGdef {
   overdrawLow?: number;
   cutHigh?: number;
   cutLow?: number | null;
+  /** `[Camera]` keys the module gives with Ikemen GO's defaults applied (stage v0.34.0): `verticalFollow` and `boundHighZoomDelta` are `null` when absent (Ikemen GO's 0.2, and 0 or, with autozoom, 1). */
+  verticalFollow?: number | null;
+  boundHighZoomDelta?: number | null;
 }
 
 /** A single `[BG element_name]` section — one layer of the stage's background. */

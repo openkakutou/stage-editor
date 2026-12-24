@@ -1,3 +1,4 @@
+// Copied from stage-viewer-web, src/viewer/layer-visibility.ts (v0.15.0; the viewer's HEAD adds MODEL_LAYER, a row for the model that this app does not have): .vibe/decisions/018.
 // Which layers the preview draws: every one, minus the ones hidden, or just
 // one shown alone. Pure: no DOM. Layers are told apart by their element index.
 

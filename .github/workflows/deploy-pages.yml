@@ -59,8 +59,53 @@ jobs:
         with:
           path: dist
 
+  # A genuinely separate job (not steps in `build` above) -- own checkout,
+  # install and WASM download -- so the visual suite never delays the fast
+  # Test/Lint/Build feedback loop. `deploy` below runs only once this job and
+  # `build` both pass, so a real rendering regression blocks publishing the way
+  # a failing unit test does (backlog item 020; the five other apps do the same).
+  visual:
+    runs-on: ubuntu-latest
+    # Runs inside Playwright's own published image instead of installing
+    # Chromium onto the bare runner: the image bundles the Chromium and fonts
+    # of this exact `@playwright/test` version, so a baseline regenerated
+    # through the same image (see `docs/testing.md`) matches what CI renders.
+    # Pinned by digest, tag `v1.62.1-noble` -- bump both together with the
+    # `@playwright/test` version in package.json, and regenerate every
+    # baseline through the new image before merging.
+    container:
+      image: mcr.microsoft.com/playwright@sha256:dcc5531e97840b9b5e794f2814476b21571c5124a3fca2267d73041f56e7580e # v1.62.1-noble
+    steps:
+      - name: Check out code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      # See the "Download stage WASM release" step in the build job above: the
+      # screenshots this suite takes draw real stages through the same WASM build.
+      - name: Download stage WASM release
+        run: npm run wasm:download -- v0.34.0
+
+      - name: Visual regression tests
+        run: npm run test:visual
+
+      - name: Upload visual regression diff
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: visual-regression-diff
+          path: test-results/
+          retention-days: 14
+
   deploy:
-    needs: build
+    needs: [build, visual]
     runs-on: ubuntu-latest
     permissions:
       pages: write

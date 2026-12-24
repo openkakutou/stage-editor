@@ -1009,9 +1009,11 @@ describe("renderApp — the 3D model in the middle (backlog item 019)", () => {
     await selectFolder(root, londonFolder("a", true));
 
     expect(
-      root.querySelector(".workspace__stage wuik-viewport-3d"),
+      root.querySelector(".workspace__stage .model-preview__canvas"),
     ).not.toBeNull();
-    expect(root.querySelector(".workspace__side wuik-viewport-3d")).toBeNull();
+    expect(
+      root.querySelector(".workspace__side .model-preview__canvas"),
+    ).toBeNull();
     expect(
       root.querySelector<HTMLElement>(".stage-preview__empty")?.hidden,
     ).toBe(true);

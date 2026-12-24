@@ -20,3 +20,5 @@ status: accepted
 - Patching the kit's probe from this app: the probe is the kit's, outside this change.
 
 **Known limits.** Animation does not play and the camera of the editor's drawing cannot be dragged (the model can be orbited). The 2D layers over the model are not compared with a game frame.
+
+**Update, backlog item 020 (decision 018).** The 2D layers of a 3D stage are placed by the camera of the preview (the viewer's, moved by drag, arrows and the fighters' distance) and the model is drawn by the viewer's renderer in the frame of a match; the free orbit camera is one click away. The paragraph on the camera of the editor's drawing and its "Known limits" no longer hold.

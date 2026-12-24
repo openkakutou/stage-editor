@@ -1,3 +1,4 @@
+// Copied from stage-viewer-web, src/viewer/background-composition.ts (HEAD 940ab15), unchanged: .vibe/decisions/018.
 // Pure composition logic for the background preview (backlog item 004) —
 // no DOM, no canvas, no WASM calls: sprite request collection, the draw plan
 // and the playback clock, each independently testable. What to draw and where

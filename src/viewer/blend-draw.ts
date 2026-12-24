@@ -1,3 +1,4 @@
+// Copied from stage-viewer-web, src/viewer/blend-draw.ts (HEAD 940ab15), unchanged: .vibe/decisions/018.
 // Draws a sprite onto a 2D canvas with the blend Ikemen GO gives its layer
 // (src/render.go, `renderWithBlending`, @54d4148a). With A the sprite pixel's
 // alpha, C its colour, B what is behind it, s = src / 255 and d = dst / 255

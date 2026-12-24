@@ -67,9 +67,12 @@ test("two selected layers are both outlined on the stage", async ({ page }) => {
   const testdata = path.join(here, "..", "..", "src", "wasm", "testdata");
   const folder = mkdtempSync(path.join(tmpdir(), "stage-editor-2d-"));
   try {
+    // No zoom: the frame is the plain 320 by 240 view, where the layers sit.
     writeFileSync(
       path.join(folder, "stage.def"),
-      readFileSync(path.join(testdata, "sample.def")),
+      readFileSync(path.join(testdata, "sample.def"), "utf-8")
+        .replace("zoomout = 0.75", "zoomout = 1")
+        .replace("zoomin = 1.5", "zoomin = 1"),
     );
     writeFileSync(
       path.join(folder, "stage0.sff"),

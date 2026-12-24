@@ -42,6 +42,9 @@ beforeEach(() => {
   resetWasmBridgeForTests();
 });
 
+/** The match's preview is not under test here: a stub that draws nothing. */
+const noMatchPreview = () => undefined;
+
 async function mountOn(stage: StageData) {
   const root = document.createElement("div");
   const history = new CommandStack();
@@ -49,10 +52,12 @@ async function mountOn(stage: StageData) {
     stage,
     { modelBytes: new Uint8Array([1]), environmentBytes: null },
     {
-      renderPreview: vi.fn(() => ({
+      freePreview: vi.fn(() => ({
         updateTransform: vi.fn(),
         updateCamera: vi.fn(),
       })),
+      matchPreview: noMatchPreview,
+      mode: "free",
     },
   );
   renderModelEditor(root, stage, session, {

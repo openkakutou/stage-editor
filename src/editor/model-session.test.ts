@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import type { BGdef, Model, StageData } from "../wasm/types.ts";
+import type { ModelAssetsResolution } from "../input/model-assets.ts";
+import type { ModelPreviewControl } from "../viewer/model-preview.ts";
+import type { BGCamera, BGdef, Model, StageData } from "../wasm/types.ts";
 import {
   defaultReflection,
   defaultShadow,
@@ -25,7 +27,7 @@ function stage(modelOverrides: Partial<Model> = {}): StageData {
     far: 5000,
     fov: 60,
     yShift: 0,
-    tension: 0,
+    tension: 50,
   };
   return {
     name: "",
@@ -41,7 +43,7 @@ function stage(modelOverrides: Partial<Model> = {}): StageData {
       scaleX: 4,
       scaleY: 5,
       scaleZ: 6,
-      environment: "",
+      environment: "sky.hdr",
       environmentIntensity: 1,
       ...modelOverrides,
     },
@@ -67,10 +69,12 @@ function stage(modelOverrides: Partial<Model> = {}): StageData {
   };
 }
 
-function fakePreview() {
-  const mounts: { root: HTMLElement; input: ModelPreviewInput | null }[] = [];
-  const handles: ModelPreviewHandle[] = [];
-  const renderPreview = vi.fn(
+/** The two renderers a session can mount, doubles that record what they are asked. */
+function fakePreviews() {
+  const freeMounts: { root: HTMLElement; input: ModelPreviewInput | null }[] =
+    [];
+  const freeHandles: ModelPreviewHandle[] = [];
+  const free = vi.fn(
     (
       root: HTMLElement,
       input: ModelPreviewInput | null,
@@ -78,117 +82,186 @@ function fakePreview() {
       _camera: CameraParams,
       _options?: ModelPreviewOptions,
     ) => {
-      mounts.push({ root, input });
+      freeMounts.push({ root, input });
       const handle = { updateTransform: vi.fn(), updateCamera: vi.fn() };
-      handles.push(handle);
+      freeHandles.push(handle);
       return handle;
     },
   );
-  return { renderPreview, mounts, handles };
+  const matchMounts: { root: HTMLElement; assets: ModelAssetsResolution }[] =
+    [];
+  const controls: ModelPreviewControl[] = [];
+  const match = vi.fn(
+    (
+      root: HTMLElement,
+      _stage: StageData | null,
+      assets: ModelAssetsResolution,
+    ) => {
+      matchMounts.push({ root, assets });
+      const control = {
+        setPlaying: vi.fn(),
+        step: vi.fn(),
+        reset: vi.fn(),
+        setCamera: vi.fn(),
+        setVisible: vi.fn(),
+        refresh: vi.fn(),
+      };
+      controls.push(control);
+      return control;
+    },
+  );
+  return { free, match, freeMounts, freeHandles, matchMounts, controls };
 }
 
 const MODEL = new Uint8Array([1, 2, 3]);
 const SKY = new Uint8Array([9]);
+const CAMERA: BGCamera = { x: 10, y: -4, zoom: 0.8 };
 
-describe("createModelSession", () => {
-  it("mounts the model it is given into its own element, with the lighting", () => {
-    const preview = fakePreview();
+function open(
+  previews: ReturnType<typeof fakePreviews>,
+  data: StageData = stage(),
+  assets = {
+    modelBytes: MODEL as Uint8Array | null,
+    environmentBytes: SKY as Uint8Array | null,
+  },
+) {
+  return createModelSession(data, assets, {
+    freePreview: previews.free,
+    matchPreview: previews.match,
+  });
+}
 
-    const session = createModelSession(
-      stage(),
-      { modelBytes: MODEL, environmentBytes: SKY },
-      { renderPreview: preview.renderPreview },
-    );
+describe("createModelSession — the match's frame, the free camera one click away", () => {
+  it("opens in the frame of a match: the viewer's preview gets the stage and the files it holds", () => {
+    const previews = fakePreviews();
+    const data = stage();
 
-    expect(preview.mounts).toHaveLength(1);
-    expect(preview.mounts[0]?.root).toBe(session.element);
-    expect(preview.mounts[0]?.input).toEqual({
+    const session = open(previews, data);
+
+    expect(session.mode()).toBe("match");
+    expect(previews.matchMounts).toHaveLength(1);
+    expect(previews.matchMounts[0]?.root).toBe(session.element);
+    expect(previews.match.mock.calls[0]?.[1]).toBe(data);
+    expect(previews.matchMounts[0]?.assets).toEqual({
+      status: "success",
       modelBytes: MODEL,
+      modelFileName: "city.glb",
       environmentBytes: SKY,
+      environmentFileName: "sky.hdr",
     });
-    expect(session.modelBytes).toBe(MODEL);
-    expect(session.environmentBytes).toBe(SKY);
+    // The free camera's preview is only told to leave nothing behind.
+    expect(previews.freeMounts.every((mount) => mount.input === null)).toBe(
+      true,
+    );
+  });
+
+  it("gives the viewer's preview no lighting file when the stage holds none", () => {
+    const previews = fakePreviews();
+
+    open(previews, stage({ environment: "" }), {
+      modelBytes: MODEL,
+      environmentBytes: null,
+    });
+
+    expect(previews.matchMounts[0]?.assets).toMatchObject({
+      environmentBytes: null,
+      environmentFileName: null,
+    });
   });
 
   it("mounts nothing for a stage whose model was not given", () => {
-    const preview = fakePreview();
+    const previews = fakePreviews();
 
-    const session = createModelSession(
-      stage(),
-      { modelBytes: null, environmentBytes: null },
-      { renderPreview: preview.renderPreview },
-    );
-
-    expect(preview.mounts[0]?.input).toBeNull();
-    expect(session.modelBytes).toBeNull();
-  });
-
-  it("starts the preview with the placement and the camera the stage has", () => {
-    const preview = fakePreview();
-
-    createModelSession(
-      stage(),
-      { modelBytes: MODEL, environmentBytes: null },
-      { renderPreview: preview.renderPreview },
-    );
-
-    const call = preview.renderPreview.mock.calls[0];
-    expect(call?.[2]).toEqual({ position: [1, 2, 3], scale: [4, 5, 6] });
-    expect(call?.[3]).toEqual({ fov: 60, near: 1, far: 5000 });
-  });
-
-  it("mounts again when the model is replaced, keeping the lighting, and takes the model away with null", () => {
-    const preview = fakePreview();
-    const session = createModelSession(
-      stage(),
-      { modelBytes: MODEL, environmentBytes: SKY },
-      { renderPreview: preview.renderPreview },
-    );
-    const other = new Uint8Array([7]);
-
-    session.setModelBytes(other);
-    session.setModelBytes(null);
-
-    expect(preview.mounts.map((mount) => mount.input)).toEqual([
-      { modelBytes: MODEL, environmentBytes: SKY },
-      { modelBytes: other, environmentBytes: SKY },
-      null,
-    ]);
-    expect(session.modelBytes).toBeNull();
-    expect(session.environmentBytes).toBe(SKY);
-  });
-
-  it("mounts again when the lighting changes, keeping the model", () => {
-    const preview = fakePreview();
-    const session = createModelSession(
-      stage(),
-      { modelBytes: MODEL, environmentBytes: null },
-      { renderPreview: preview.renderPreview },
-    );
-
-    session.setEnvironmentBytes(SKY);
-
-    expect(preview.mounts.at(-1)?.input).toEqual({
-      modelBytes: MODEL,
-      environmentBytes: SKY,
+    const session = open(previews, stage(), {
+      modelBytes: null,
+      environmentBytes: null,
     });
+
+    expect(previews.matchMounts[0]?.assets).toEqual({ status: "none" });
+    expect(previews.freeMounts.at(-1)?.input).toBeNull();
+    expect(session.modelBytes).toBeNull();
   });
 
-  it("pushes the placement and the camera as the stage has them now, without mounting again", () => {
-    const preview = fakePreview();
+  it("switches to the free camera: the same files in the orbit preview, the match's one let go", () => {
+    const previews = fakePreviews();
+    const session = open(previews);
+
+    session.setMode("free");
+
+    expect(session.mode()).toBe("free");
+    expect(previews.freeMounts.at(-1)).toEqual({
+      root: session.element,
+      input: { modelBytes: MODEL, environmentBytes: SKY },
+    });
+    expect(previews.matchMounts.at(-1)?.assets).toEqual({ status: "none" });
+  });
+
+  it("goes back to the match's frame, and keeps asking for nothing it already has", () => {
+    const previews = fakePreviews();
+    const session = open(previews);
+    session.setMode("free");
+
+    session.setMode("match");
+    const mounts = previews.matchMounts.length;
+    session.setMode("match");
+
+    expect(previews.matchMounts.at(-1)?.assets).toMatchObject({
+      status: "success",
+    });
+    expect(previews.matchMounts).toHaveLength(mounts);
+    expect(previews.freeMounts.at(-1)?.input).toBeNull();
+  });
+
+  it("gives the camera it is told to the match's preview, and again after the preview was made again", () => {
+    const previews = fakePreviews();
+    const session = open(previews);
+
+    session.setCamera(CAMERA);
+    session.setModelBytes(new Uint8Array([7]));
+
+    expect(previews.controls[0]?.setCamera).toHaveBeenCalledWith(CAMERA);
+    expect(previews.controls[1]?.setCamera).toHaveBeenCalledWith(CAMERA);
+  });
+
+  it("gives the playback it is told to the match's preview, and after a new one too", () => {
+    const previews = fakePreviews();
+    const session = open(previews);
+
+    session.setPlaying(true);
+    session.step();
+    session.reset();
+    session.setModelBytes(new Uint8Array([7]));
+
+    expect(previews.controls[0]?.setPlaying).toHaveBeenCalledWith(true);
+    expect(previews.controls[0]?.step).toHaveBeenCalledTimes(1);
+    expect(previews.controls[0]?.reset).toHaveBeenCalledTimes(1);
+    expect(previews.controls[1]?.setPlaying).toHaveBeenCalledWith(true);
+  });
+
+  it("makes the match's preview read the stage again when the camera or the placement changed, without mounting again", () => {
+    const previews = fakePreviews();
+    const session = open(previews);
+
+    session.updateCamera();
+    session.updateTransform();
+    session.refresh();
+
+    expect(previews.controls[0]?.refresh).toHaveBeenCalledTimes(3);
+    expect(previews.matchMounts).toHaveLength(1);
+  });
+
+  it("pushes the placement and the camera into the orbit preview as the stage has them now, in the free mode", () => {
+    const previews = fakePreviews();
     const data = stage();
-    const session = createModelSession(
-      data,
-      { modelBytes: MODEL, environmentBytes: null },
-      { renderPreview: preview.renderPreview },
-    );
+    const session = open(previews, data);
+    session.setMode("free");
 
     data.model.offsetX = 40;
     data.bgDef.fov = 30;
     session.updateTransform();
     session.updateCamera();
 
-    const handle = preview.handles[0];
+    const handle = previews.freeHandles.at(-1);
     expect(handle?.updateTransform).toHaveBeenCalledWith({
       position: [40, 2, 3],
       scale: [4, 5, 6],
@@ -198,40 +271,56 @@ describe("createModelSession", () => {
       near: 1,
       far: 5000,
     });
-    expect(preview.mounts).toHaveLength(1);
+    expect(previews.controls[0]?.refresh).not.toHaveBeenCalled();
+  });
+});
+
+describe("createModelSession — the files", () => {
+  it("mounts again when the model is replaced or taken away, keeping the lighting", () => {
+    const previews = fakePreviews();
+    const session = open(previews);
+    const other = new Uint8Array([7]);
+
+    session.setModelBytes(other);
+    expect(previews.matchMounts.at(-1)?.assets).toMatchObject({
+      modelBytes: other,
+      environmentBytes: SKY,
+    });
+    session.setModelBytes(null);
+
+    expect(previews.matchMounts.at(-1)?.assets).toEqual({ status: "none" });
+    expect(session.modelBytes).toBeNull();
+    expect(session.environmentBytes).toBe(SKY);
   });
 
-  it("pushes into the newest mount after the model was replaced", () => {
-    const preview = fakePreview();
-    const session = createModelSession(
-      stage(),
-      { modelBytes: MODEL, environmentBytes: null },
-      { renderPreview: preview.renderPreview },
-    );
-    session.setModelBytes(new Uint8Array([7]));
+  it("mounts again when the lighting changes, keeping the model", () => {
+    const previews = fakePreviews();
+    const session = open(previews, stage(), {
+      modelBytes: MODEL,
+      environmentBytes: null,
+    });
 
-    session.updateTransform();
+    session.setEnvironmentBytes(SKY);
 
-    expect(preview.handles[0]?.updateTransform).not.toHaveBeenCalled();
-    expect(preview.handles[1]?.updateTransform).toHaveBeenCalledTimes(1);
+    expect(previews.matchMounts.at(-1)?.assets).toMatchObject({
+      modelBytes: MODEL,
+      environmentBytes: SKY,
+    });
   });
 
-  it("frees the renderer on dispose, and then ignores every call", () => {
-    const preview = fakePreview();
-    const session = createModelSession(
-      stage(),
-      { modelBytes: MODEL, environmentBytes: null },
-      { renderPreview: preview.renderPreview },
-    );
+  it("frees both renderers on dispose, and then ignores every call", () => {
+    const previews = fakePreviews();
+    const session = open(previews);
 
     session.dispose();
+    const mounts = previews.matchMounts.length;
     session.setModelBytes(new Uint8Array([7]));
-    session.updateTransform();
+    session.setMode("free");
+    session.updateCamera();
 
-    expect(preview.mounts.map((mount) => mount.input)).toEqual([
-      { modelBytes: MODEL, environmentBytes: null },
-      null,
-    ]);
-    expect(preview.handles[0]?.updateTransform).not.toHaveBeenCalled();
+    expect(previews.matchMounts.at(-1)?.assets).toEqual({ status: "none" });
+    expect(previews.freeMounts.at(-1)?.input).toBeNull();
+    expect(previews.matchMounts).toHaveLength(mounts);
+    expect(previews.controls[0]?.refresh).not.toHaveBeenCalled();
   });
 });

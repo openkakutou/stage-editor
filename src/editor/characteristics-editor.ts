@@ -42,7 +42,12 @@ import { t } from "../i18n/i18n.ts";
 import type { FighterImage, RGB, StageData } from "../wasm/types.ts";
 import { fieldCommand } from "./field-command.ts";
 
+/** The camera bounds the stage can show a line for while their field is edited. */
+export type CameraBoundSide = "left" | "right" | "high" | "low";
+
 export interface CharacteristicsEditorOptions {
+  /** Called with the camera bound whose field takes the focus, and with `null` when it leaves it (backlog item 020). */
+  onBoundFocus?: (side: CameraBoundSide | null) => void;
   /** Called with an undo/redo Command after any field's edit is committed into `stage`. */
   onChange?: (command: Command) => void;
 }
@@ -137,6 +142,50 @@ export function renderCharacteristicsEditor(
     );
   }
 
+  // The camera's zoom range and the room it keeps either side of the fighters
+  // (`zoomin`, `zoomout`, `tension`): the stage's frame follows them at once.
+  const zoom = document.createElement("wuik-panel");
+  zoom.className =
+    "characteristics-editor__panel characteristics-editor__camera-zoom";
+  const zoomTitle = document.createElement("h2");
+  zoomTitle.textContent = t("characteristics.cameraZoomHeading", "Camera Zoom");
+  zoom.appendChild(zoomTitle);
+  const zoomFields: {
+    field: "zoomIn" | "zoomOut" | "tension";
+    label: string;
+    validate: (value: number) => string | null;
+  }[] = [
+    {
+      field: "zoomIn",
+      label: t("characteristics.zoomInLabel", "Zoom In"),
+      validate: aboveZero(t("characteristics.zoomInLabel", "Zoom In")),
+    },
+    {
+      field: "zoomOut",
+      label: t("characteristics.zoomOutLabel", "Zoom Out"),
+      validate: aboveZero(t("characteristics.zoomOutLabel", "Zoom Out")),
+    },
+    {
+      field: "tension",
+      label: t("characteristics.tensionLabel", "Tension"),
+      validate: notNegative(t("characteristics.tensionLabel", "Tension")),
+    },
+  ];
+  for (const { field, label, validate } of zoomFields) {
+    zoom.appendChild(
+      buildNumericField(
+        `bgDef.${field}`,
+        label,
+        stage.bgDef[field],
+        (value) => {
+          stage.bgDef[field] = value;
+        },
+        onChange,
+        { validate },
+      ),
+    );
+  }
+
   const boundaries = document.createElement("wuik-panel");
   boundaries.className =
     "characteristics-editor__panel characteristics-editor__stage-boundaries";
@@ -163,7 +212,23 @@ export function renderCharacteristicsEditor(
   const shadow = buildImagePanel("shadow", stage.shadow, onChange);
   const reflection = buildImagePanel("reflection", stage.reflection, onChange);
 
-  container.append(identity, camera, boundaries, shadow, reflection);
+  container.append(identity, camera, zoom, boundaries, shadow, reflection);
+  // The stage shows a line for the camera bound whose field is edited.
+  const sideOf = (event: Event): CameraBoundSide | null => {
+    const target = event.target;
+    if (!(target instanceof HTMLElement)) return null;
+    const field = target.dataset.field ?? "";
+    if (!field.startsWith("cameraBounds.")) return null;
+    return field.slice("cameraBounds.".length) as CameraBoundSide;
+  };
+  container.addEventListener("focusin", (event) => {
+    const side = sideOf(event);
+    if (side !== null) options.onBoundFocus?.(side);
+  });
+  container.addEventListener("focusout", (event) => {
+    if (sideOf(event) !== null) options.onBoundFocus?.(null);
+  });
+
   root.appendChild(container);
 }
 
@@ -199,6 +264,28 @@ function imageTexts(kind: ImageKind) {
       "characteristics.reflectionHeightHelp",
       "Vertical size of the reflection: 1 is the fighter's size. A negative value flips it.",
     ),
+  };
+}
+
+function aboveZero(label: string): (value: number) => string | null {
+  return (value) => {
+    if (value > 0) return null;
+    return t(
+      "characteristics.aboveZeroRequired",
+      "{{label}} must be above 0.",
+      { label },
+    );
+  };
+}
+
+function notNegative(label: string): (value: number) => string | null {
+  return (value) => {
+    if (value >= 0) return null;
+    return t(
+      "characteristics.notNegativeRequired",
+      "{{label}} must be 0 or more.",
+      { label },
+    );
   };
 }
 

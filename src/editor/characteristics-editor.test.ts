@@ -452,3 +452,109 @@ describe("renderCharacteristicsEditor — shadow and reflection (backlog item 01
     await i18n.changeLanguage("en");
   });
 });
+
+describe("renderCharacteristicsEditor — the camera bounds shown on the stage (backlog item 020)", () => {
+  function mountWith(onBoundFocus: (side: string | null) => void): HTMLElement {
+    const root = document.createElement("div");
+    renderCharacteristicsEditor(root, stageWith(), { onBoundFocus });
+    return root;
+  }
+
+  function focusIn(root: HTMLElement, field: string): void {
+    root
+      .querySelector(`[data-field="${field}"]`)
+      ?.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+  }
+
+  function focusOut(root: HTMLElement, field: string): void {
+    root
+      .querySelector(`[data-field="${field}"]`)
+      ?.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+  }
+
+  it("tells which camera bound's field is being edited, and when it no longer is", () => {
+    const sides: (string | null)[] = [];
+    const root = mountWith((side) => sides.push(side));
+
+    focusIn(root, "cameraBounds.left");
+    focusOut(root, "cameraBounds.left");
+    focusIn(root, "cameraBounds.high");
+    focusOut(root, "cameraBounds.high");
+    focusIn(root, "cameraBounds.right");
+    focusIn(root, "cameraBounds.low");
+
+    expect(sides).toEqual(["left", null, "high", null, "right", "low"]);
+  });
+
+  it("says nothing for the stage boundaries, which are not the camera's", () => {
+    const sides: (string | null)[] = [];
+    const root = mountWith((side) => sides.push(side));
+
+    focusIn(root, "stageBoundaries.left");
+    focusOut(root, "stageBoundaries.left");
+
+    expect(sides).toEqual([]);
+  });
+});
+
+describe("renderCharacteristicsEditor — the camera's zoom and tension (backlog item 020)", () => {
+  function blurWith(root: HTMLElement, field: string, value: string): void {
+    const input = inputFor(root, field);
+    input.value = value;
+    input.dispatchEvent(new Event("blur"));
+  }
+
+  it("offers the zoom in, the zoom out and the tension, filled from the stage", () => {
+    const root = document.createElement("div");
+    renderCharacteristicsEditor(root, stageWith());
+
+    expect(inputFor(root, "bgDef.zoomIn").value).toBe("1.5");
+    expect(inputFor(root, "bgDef.zoomOut").value).toBe("0.75");
+    expect(inputFor(root, "bgDef.tension").value).toBe("50");
+  });
+
+  it("edits each as one undoable step", () => {
+    const root = document.createElement("div");
+    const stage = stageWith();
+    const commands: Command[] = [];
+    renderCharacteristicsEditor(root, stage, {
+      onChange: (command) => commands.push(command),
+    });
+
+    blurWith(root, "bgDef.zoomIn", "2");
+    blurWith(root, "bgDef.zoomOut", "0.5");
+    blurWith(root, "bgDef.tension", "80");
+
+    expect([
+      stage.bgDef.zoomIn,
+      stage.bgDef.zoomOut,
+      stage.bgDef.tension,
+    ]).toEqual([2, 0.5, 80]);
+    expect(commands).toHaveLength(3);
+    commands[1]?.undo();
+    expect(stage.bgDef.zoomOut).toBe(0.75);
+    expect(inputFor(root, "bgDef.zoomOut").value).toBe("0.75");
+  });
+
+  it("refuses a zoom of 0 or less and a negative tension, which the camera cannot have", () => {
+    const root = document.createElement("div");
+    const stage = stageWith();
+    renderCharacteristicsEditor(root, stage);
+
+    blurWith(root, "bgDef.zoomIn", "0");
+    blurWith(root, "bgDef.zoomOut", "-1");
+    blurWith(root, "bgDef.tension", "-5");
+
+    expect([
+      stage.bgDef.zoomIn,
+      stage.bgDef.zoomOut,
+      stage.bgDef.tension,
+    ]).toEqual([1.5, 0.75, 50]);
+    expect(inputFor(root, "bgDef.zoomIn").getAttribute("aria-invalid")).toBe(
+      "true",
+    );
+    expect(inputFor(root, "bgDef.tension").getAttribute("aria-invalid")).toBe(
+      "true",
+    );
+  });
+});

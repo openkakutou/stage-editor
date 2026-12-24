@@ -3,6 +3,7 @@
 **3D model (item 019):** `mountDocument` disposes the previous stage's `ModelSession` and makes one from the document's `modelBytes`/`environmentBytes`; it goes to `renderStagePreview` (drawn in the middle) and `renderModelEditor` (the 3D tab, fields only). Every selected element index goes to the stage drawing (all are outlined). Model edits go to the shared history like the characteristics' (`handleEditCommand`). `RenderAppOptions.modelPreviewOptions` is forwarded to the session for tests.
 **Controllers (item 014):** a "Controllers" tab; `bgCtrlHandle` is not refreshed by its own edits (`bgCtrlEditing`) and is after any other; `showOutlines()` outlines the selected elements, or what the selected controller acts on while that tab is shown (`wuik-tab-change`).
 **Item 021:** the right column holds the element editor or the controller form (`bgCtrlFormContainer`) according to the tab shown; the theme is the kit's `createThemeController`; `src/shell/theme.ts` and `src/types/web-ui-kit.d.ts` are gone.
+**Item 020:** the Stage tab's camera bound fields tell the stage drawing which bound has the focus (`showBound`); `deploy-pages.yml` has a `visual` job.
 **Files:** `src/main.ts`, `src/version.ts`, `src/style.css`
 **Exports:** `renderApp(root: HTMLElement, version: string, options?: RenderAppOptions): void`, `appVersion: string`
 **Depends on:** `modules/input.md`, `modules/wizard.md`, `modules/document.md`, `modules/editor.md`, `modules/viewer.md`, `modules/shortcuts.md`, `modules/i18n.md`

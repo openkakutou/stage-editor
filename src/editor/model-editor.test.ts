@@ -79,7 +79,10 @@ function fakeHandle(): ModelPreviewHandle {
   return { updateTransform: vi.fn(), updateCamera: vi.fn() };
 }
 
-/** Injects a fake `renderPreview` so these tests never touch real three.js/WebGL. */
+/** The match's preview is not under test here: a stub that draws nothing. */
+const noMatchPreview = () => undefined;
+
+/** Injects a fake orbit preview so these tests never touch real three.js/WebGL. */
 function fakeRenderPreview() {
   const handles: ModelPreviewHandle[] = [];
   const calls: unknown[] = [];
@@ -103,7 +106,9 @@ function mount(
   const root = document.createElement("div");
   const preview = fakeRenderPreview();
   const session = createModelSession(data, assets, {
-    renderPreview: preview.fn,
+    freePreview: preview.fn,
+    matchPreview: noMatchPreview,
+    mode: "free",
   });
   const history = new CommandStack();
   const pushed: Command[] = [];

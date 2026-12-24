@@ -163,6 +163,92 @@ test("a 3D stage's model is drawn in the middle at once, the tab holds the field
   }
 });
 
+test("a 3D stage opens in the frame of a match, its camera moves with the arrow keys, and the free camera is one click away and back", async ({
+  page,
+}) => {
+  const folder = writeStageFolder(false);
+  try {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/");
+    await openFolder(page, folder);
+    const model = page.locator(".stage-preview__stack .model-preview__canvas");
+    await expect(model).toBeVisible();
+    await waitForVisualReady(page);
+    await expect(page.locator(".stage-preview__stack")).toHaveScreenshot(
+      "model-stage-match-frame.png",
+    );
+    const opened = await model.screenshot();
+
+    await page.locator(".stage-preview__stack").focus();
+    for (let press = 0; press < 12; press += 1) {
+      await page.keyboard.press("ArrowRight");
+    }
+    await expect
+      .poll(async () => (await model.screenshot()).equals(opened))
+      .toBe(false);
+    await expect(page.locator(".stage-preview__stack")).toHaveScreenshot(
+      "model-stage-match-moved.png",
+    );
+
+    await page.getByRole("button", { name: "Free camera" }).click();
+    await expect(page.locator("wuik-viewport-3d")).toBeVisible();
+    await waitForVisualReady(page);
+    await expect(page.locator(".stage-preview__stack")).toHaveScreenshot(
+      "model-stage-free-camera.png",
+    );
+
+    await page.getByRole("button", { name: "Match camera" }).click();
+    await expect(page.locator("wuik-viewport-3d")).toHaveCount(0);
+    await page.getByRole("button", { name: "Reset", exact: true }).click();
+    await expect
+      .poll(async () => (await model.screenshot()).equals(opened))
+      .toBe(true);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+test("an edit of the camera's fields is seen at once in that frame, and a bound shows as a line while its field is edited", async ({
+  page,
+}) => {
+  const folder = writeStageFolder(false);
+  try {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/");
+    await openFolder(page, folder);
+    await page.getByRole("tab", { name: "Stage" }).click();
+    const model = page.locator(".stage-preview__stack .model-preview__canvas");
+    await expect(model).toBeVisible();
+    await waitForVisualReady(page);
+    const before = await model.screenshot();
+
+    // The line of the bound whose field has the focus, at the edge it is.
+    await page.locator('[data-field="cameraBounds.left"]').focus();
+    const line = page.locator(".stage-preview__bound");
+    await expect(line).toBeVisible();
+    await expect(line).toHaveAttribute("data-side", "left");
+    await waitForVisualReady(page);
+    await expect(page.locator(".stage-preview__stack")).toHaveScreenshot(
+      "model-stage-bound-left.png",
+    );
+    await page.locator('[data-field="cameraBounds.high"]').focus();
+    await expect(line).toHaveAttribute("data-side", "high");
+
+    // The tension widens the view held around the fighters: the frame zooms out.
+    const tension = page.locator('[data-field="bgDef.tension"]');
+    await tension.fill("150");
+    await tension.blur();
+    await expect(line).toBeHidden();
+    await expect
+      .poll(async () => (await model.screenshot()).equals(before))
+      .toBe(false);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
 test("the 2D layers of a 3D stage are drawn over its model", async ({
   page,
 }) => {

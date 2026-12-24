@@ -34,10 +34,11 @@ value = 0
 
 function writeStageFolder(): string {
   const folder = mkdtempSync(path.join(tmpdir(), "stage-editor-bgctrl-"));
-  const def = readFileSync(path.join(testdata, "sample.def"), "utf-8").replace(
-    "[BG cloud]\n",
-    "[BG cloud]\nid = 1\n",
-  );
+  // No zoom: the frame is the plain 320 by 240 view, where the layers sit.
+  const def = readFileSync(path.join(testdata, "sample.def"), "utf-8")
+    .replace("[BG cloud]\n", "[BG cloud]\nid = 1\n")
+    .replace("zoomout = 0.75", "zoomout = 1")
+    .replace("zoomin = 1.5", "zoomin = 1");
   writeFileSync(path.join(folder, "stage.def"), `${def}\n${CONTROLLERS}`);
   writeFileSync(
     path.join(folder, "stage0.sff"),
@@ -87,7 +88,7 @@ test("the list is one Tab stop, the arrow keys move in it, and Tab goes on to th
     // ...and Tab leaves it, through the stage's own controls, for the
     // controller's fields in the right column.
     const type = page.locator('.workspace__fields [data-field="bgctrl-type"]');
-    for (let presses = 0; presses < 6; presses += 1) {
+    for (let presses = 0; presses < 14; presses += 1) {
       if (await type.evaluate((el) => el === document.activeElement)) break;
       await page.keyboard.press("Tab");
     }

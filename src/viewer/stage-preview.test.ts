@@ -399,10 +399,24 @@ describe("renderStagePreview", () => {
   });
 });
 
+/** A model layer double: what the preview reads of the session, and what it tells it. */
 function modelLayer(modelBytes: Uint8Array | null) {
   const element = document.createElement("div");
   element.className = "stage-preview__model";
-  return { element, modelBytes };
+  let mode: "match" | "free" = "match";
+  return {
+    element,
+    modelBytes,
+    mode: () => mode,
+    setMode: vi.fn((next: "match" | "free") => {
+      mode = next;
+    }),
+    setCamera: vi.fn(),
+    setPlaying: vi.fn(),
+    step: vi.fn(),
+    reset: vi.fn(),
+    refresh: vi.fn(),
+  };
 }
 
 describe("renderStagePreview — the 3D model of a 3D stage (backlog item 019)", () => {
@@ -500,47 +514,10 @@ describe("renderStagePreview — the 3D model of a 3D stage (backlog item 019)",
     expect(openModelSection).toHaveBeenCalledTimes(1);
   });
 
-  it("places the 2D layers of a 3D stage on the origin, as the viewer does, and an ordinary stage on its own camera", async () => {
-    const withModel = fakes();
-    const model = modelLayer(new Uint8Array([1]));
-    const first = renderStagePreview(
-      document.createElement("div"),
-      modelStage([element()]),
-      new Uint8Array(1),
-      { ...withModel.options, model },
-    );
-    await first.idle();
-    const without = fakes();
-    const ordinary = stage([element()]);
-    ordinary.bgDef.zoomOut = 0.5;
-    ordinary.bgDef.startZoom = 0.75;
-    ordinary.bgDef.zoomIn = 2;
-    ordinary.cameraBounds = { left: -200, right: 200, high: 0, low: 0 };
-    const second = renderStagePreview(
-      document.createElement("div"),
-      ordinary,
-      new Uint8Array(1),
-      without.options,
-    );
-    await second.idle();
-
-    const modelCamera = (
-      withModel.options.drawStage as ReturnType<typeof vi.fn>
-    ).mock.calls[0]?.[2];
-    const ordinaryCamera = (
-      without.options.drawStage as ReturnType<typeof vi.fn>
-    ).mock.calls[0]?.[2];
-    expect(modelCamera).toEqual({ x: 0, y: 0, zoom: 1 });
-    expect(ordinaryCamera).not.toEqual({ x: 0, y: 0, zoom: 1 });
-  });
-
   it("follows a model given or taken away in the 3D section on the next refresh", async () => {
     const { options, drawComposition } = fakes();
     const root = document.createElement("div");
-    const model = { ...modelLayer(null) } as {
-      element: HTMLElement;
-      modelBytes: Uint8Array | null;
-    };
+    const model = modelLayer(null);
     const preview = renderStagePreview(
       root,
       modelStage([element()]),
@@ -867,5 +844,379 @@ describe("renderStagePreview — playback (backlog item 014)", () => {
     expect(
       root.querySelector<HTMLElement>(".stage-preview__controls")?.hidden,
     ).toBe(true);
+  });
+});
+
+/** A stage that zooms with the fighters' distance and has room to move the camera in. */
+function zoomingStage(elements: BGElement[]): StageData {
+  const data = stage(elements);
+  data.bgDef.zoomIn = 2;
+  data.bgDef.zoomOut = 0.5;
+  data.bgDef.tension = 50;
+  data.cameraBounds = { left: -300, right: 300, high: -100, low: 0 };
+  return data;
+}
+
+function cameraOf(
+  drawStage: unknown,
+  call = -1,
+): { x: number; y: number; zoom: number } {
+  const calls = (drawStage as ReturnType<typeof vi.fn>).mock.calls;
+  return calls.at(call)?.[2];
+}
+
+function pressKey(root: HTMLElement, key: string): void {
+  root
+    .querySelector<HTMLElement>(".stage-preview__stack")
+    ?.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+}
+
+describe("renderStagePreview — the camera of a match (backlog item 020)", () => {
+  it("opens at the zoom of the round start: the two fighters 140 apart with the tension each side (320 over 240)", async () => {
+    const { options } = fakes();
+    const root = document.createElement("div");
+    const preview = renderStagePreview(
+      root,
+      zoomingStage([element()]),
+      new Uint8Array(1),
+      options,
+    );
+    await preview.idle();
+
+    expect(cameraOf(options.drawStage).zoom).toBeCloseTo(320 / 240, 6);
+    expect(cameraOf(options.drawStage).x).toBe(0);
+  });
+
+  it("moves the camera with the arrow keys, inside the bounds, and draws the layers for it", async () => {
+    const { options } = fakes();
+    const root = document.createElement("div");
+    const preview = renderStagePreview(
+      root,
+      zoomingStage([element()]),
+      new Uint8Array(1),
+      options,
+    );
+    await preview.idle();
+
+    pressKey(root, "ArrowRight");
+    await preview.idle();
+
+    expect(cameraOf(options.drawStage).x).toBeGreaterThan(0);
+    // The stage was given to the module once: moving the camera is not an edit.
+    expect(options.openStage).toHaveBeenCalledTimes(1);
+  });
+
+  it("never carries the camera beyond the bounds", async () => {
+    const { options } = fakes();
+    const root = document.createElement("div");
+    const data = zoomingStage([element()]);
+    data.cameraBounds = { left: -10, right: 10, high: -5, low: 5 };
+    const preview = renderStagePreview(root, data, new Uint8Array(1), options);
+    await preview.idle();
+
+    for (let press = 0; press < 40; press += 1) pressKey(root, "ArrowRight");
+    await preview.idle();
+    const farthest = cameraOf(options.drawStage).x;
+    pressKey(root, "ArrowRight");
+    await preview.idle();
+
+    expect(cameraOf(options.drawStage).x).toBe(farthest);
+    // 40 key presses of 8 units would have gone to 320: the bounds stopped it.
+    expect(farthest).toBeLessThan(320);
+  });
+
+  it("zooms out as the fighters go apart: the slider's far end is the stage's zoomout", async () => {
+    const { options } = fakes();
+    const root = document.createElement("div");
+    const preview = renderStagePreview(
+      root,
+      zoomingStage([element()]),
+      new Uint8Array(1),
+      options,
+    );
+    await preview.idle();
+    const slider = root.querySelector<HTMLElement>("wuik-slider");
+
+    slider?.setAttribute("value", "100");
+    slider?.dispatchEvent(
+      new CustomEvent("wuik-input", { detail: { value: 100 }, bubbles: true }),
+    );
+    await preview.idle();
+
+    expect(cameraOf(options.drawStage).zoom).toBeCloseTo(0.5, 6);
+  });
+
+  it("offers no distance for a stage that does not zoom", async () => {
+    const { options } = fakes();
+    const root = document.createElement("div");
+    const preview = renderStagePreview(
+      root,
+      stage([element()]),
+      new Uint8Array(1),
+      options,
+    );
+    await preview.idle();
+
+    expect(root.querySelector("wuik-slider")).toBeNull();
+  });
+
+  it("shows everything the camera can reach in the overview, where it does not move", async () => {
+    const { options } = fakes();
+    const root = document.createElement("div");
+    const preview = renderStagePreview(
+      root,
+      zoomingStage([element()]),
+      new Uint8Array(1),
+      options,
+    );
+    await preview.idle();
+    const select = root.querySelector<HTMLElement>("wuik-select");
+
+    select?.dispatchEvent(
+      new CustomEvent("wuik-change", { detail: { value: "overview" } }),
+    );
+    await preview.idle();
+    const overview = cameraOf(options.drawStage);
+    pressKey(root, "ArrowRight");
+    await preview.idle();
+
+    expect(overview.zoom).toBeLessThan(1.3);
+    expect(cameraOf(options.drawStage)).toEqual(overview);
+  });
+
+  it("puts the camera back at the round start on Reset", async () => {
+    const { options } = fakes();
+    const root = document.createElement("div");
+    const preview = renderStagePreview(
+      root,
+      zoomingStage([element()]),
+      new Uint8Array(1),
+      options,
+    );
+    await preview.idle();
+    pressKey(root, "ArrowRight");
+    await preview.idle();
+
+    control(root, /^Reset$/).click();
+    await preview.idle();
+
+    expect(cameraOf(options.drawStage).x).toBe(0);
+  });
+
+  it("follows an edit of the camera's fields at once: the zoom, and a position the new bounds no longer hold", async () => {
+    const { options } = fakes();
+    const root = document.createElement("div");
+    const data = zoomingStage([element()]);
+    const preview = renderStagePreview(root, data, new Uint8Array(1), options);
+    await preview.idle();
+    for (let press = 0; press < 10; press += 1) pressKey(root, "ArrowRight");
+    await preview.idle();
+    const before = cameraOf(options.drawStage);
+
+    data.bgDef.zoomIn = 3;
+    data.cameraBounds = { left: -300, right: -150, high: -100, low: 0 };
+    preview.refresh();
+    await preview.idle();
+
+    const after = cameraOf(options.drawStage);
+    expect(after.zoom).toBeCloseTo(320 / 240, 6);
+    expect(before.x).toBeGreaterThan(50);
+    expect(after.x).toBeLessThan(before.x);
+  });
+});
+
+describe("renderStagePreview — the camera of a 3D stage's model (backlog item 020)", () => {
+  function modelStage(): StageData {
+    const data = zoomingStage([element()]);
+    data.bgDef.modelFile = "city.glb";
+    return data;
+  }
+
+  it("gives the model the same camera as the layers, at the start and after every move", async () => {
+    const { options } = fakes();
+    const model = modelLayer(new Uint8Array([1]));
+    const root = document.createElement("div");
+    const preview = renderStagePreview(root, modelStage(), new Uint8Array(1), {
+      ...options,
+      model,
+    });
+    await preview.idle();
+
+    pressKey(root, "ArrowRight");
+    await preview.idle();
+
+    expect(model.setCamera.mock.calls.at(0)?.[0]).toEqual({
+      x: 0,
+      y: 0,
+      zoom: 320 / 240,
+    });
+    expect(model.setCamera.mock.calls.at(-1)?.[0]).toEqual(
+      cameraOf(options.drawStage),
+    );
+    expect(cameraOf(options.drawStage).x).toBeGreaterThan(0);
+  });
+
+  it("plays, steps and resets the model with the layers", async () => {
+    const { options } = fakes();
+    const frames = manualFrames();
+    const model = modelLayer(new Uint8Array([1]));
+    const root = document.createElement("div");
+    const preview = renderStagePreview(root, modelStage(), new Uint8Array(1), {
+      ...options,
+      model,
+      requestAnimationFrame: frames.requestAnimationFrame,
+      cancelAnimationFrame: frames.cancelAnimationFrame,
+    });
+    await preview.idle();
+
+    control(root, /^Step$/).click();
+    control(root, /^Play$/).click();
+    control(root, /^Pause$/).click();
+    control(root, /^Reset$/).click();
+
+    expect(model.step).toHaveBeenCalledTimes(1);
+    expect(model.setPlaying.mock.calls.map((call) => call[0])).toEqual([
+      true,
+      false,
+    ]);
+    expect(model.reset).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes to the free camera on a click and back, the layers drawn for the match's camera only", async () => {
+    const { options } = fakes();
+    const model = modelLayer(new Uint8Array([1]));
+    const root = document.createElement("div");
+    const preview = renderStagePreview(root, modelStage(), new Uint8Array(1), {
+      ...options,
+      model,
+    });
+    await preview.idle();
+    const canvas = root.querySelector<HTMLElement>("canvas");
+
+    control(root, /^Free camera$/).click();
+    expect(model.setMode).toHaveBeenLastCalledWith("free");
+    expect(canvas?.hidden).toBe(true);
+    control(root, /^Match camera$/).click();
+
+    expect(model.setMode).toHaveBeenLastCalledWith("match");
+    expect(canvas?.hidden).toBe(false);
+  });
+
+  it("does not move the match's camera while the free camera is on", async () => {
+    const { options } = fakes();
+    const model = modelLayer(new Uint8Array([1]));
+    const root = document.createElement("div");
+    const preview = renderStagePreview(root, modelStage(), new Uint8Array(1), {
+      ...options,
+      model,
+    });
+    await preview.idle();
+    control(root, /^Free camera$/).click();
+    const calls = model.setCamera.mock.calls.length;
+
+    pressKey(root, "ArrowRight");
+    await preview.idle();
+
+    expect(model.setCamera.mock.calls.length).toBe(calls);
+  });
+
+  it("offers the free camera only where there is a model to look at", async () => {
+    const { options } = fakes();
+    const root = document.createElement("div");
+    const preview = renderStagePreview(
+      root,
+      stage([element()]),
+      new Uint8Array(1),
+      options,
+    );
+    await preview.idle();
+
+    expect(
+      [...root.querySelectorAll<HTMLElement>("wuik-button")].some(
+        (button) =>
+          !button.hidden && /Free camera/.test(button.textContent ?? ""),
+      ),
+    ).toBe(false);
+  });
+
+  it("makes the model read the stage again when the stage is drawn again after an edit", async () => {
+    const { options } = fakes();
+    const model = modelLayer(new Uint8Array([1]));
+    const root = document.createElement("div");
+    const preview = renderStagePreview(root, modelStage(), new Uint8Array(1), {
+      ...options,
+      model,
+    });
+    await preview.idle();
+
+    preview.refresh();
+    await preview.idle();
+
+    expect(model.refresh).toHaveBeenCalled();
+  });
+});
+
+describe("renderStagePreview — the bounds shown as lines while their field is edited (backlog item 020)", () => {
+  it("shows a line at the edge the bound is, with its name and value, and takes it away", async () => {
+    const { options } = fakes();
+    const root = document.createElement("div");
+    const data = zoomingStage([element()]);
+    const preview = renderStagePreview(root, data, new Uint8Array(1), options);
+    await preview.idle();
+
+    preview.showBound("left");
+    const line = root.querySelector<HTMLElement>(".stage-preview__bound");
+    expect(line?.hidden).toBe(false);
+    expect(line?.dataset.side).toBe("left");
+    expect(line?.textContent).toContain("-300");
+
+    preview.showBound(null);
+    expect(line?.hidden).toBe(true);
+  });
+
+  it("moves the camera to that bound, so that the line is at the edge of what the camera reaches", async () => {
+    const { options } = fakes();
+    const root = document.createElement("div");
+    const preview = renderStagePreview(
+      root,
+      zoomingStage([element()]),
+      new Uint8Array(1),
+      options,
+    );
+    await preview.idle();
+
+    preview.showBound("right");
+    await preview.idle();
+    const right = cameraOf(options.drawStage).x;
+    preview.showBound("left");
+    await preview.idle();
+    const left = cameraOf(options.drawStage).x;
+
+    expect(right).toBeGreaterThan(0);
+    expect(left).toBeLessThan(0);
+  });
+
+  it("shows the top and the bottom bounds too, and keeps the line on the edit's new value", async () => {
+    const { options } = fakes();
+    const root = document.createElement("div");
+    const data = zoomingStage([element()]);
+    const preview = renderStagePreview(root, data, new Uint8Array(1), options);
+    await preview.idle();
+    preview.showBound("high");
+    expect(
+      root.querySelector<HTMLElement>(".stage-preview__bound")?.dataset.side,
+    ).toBe("high");
+    preview.showBound("low");
+    expect(
+      root.querySelector<HTMLElement>(".stage-preview__bound")?.dataset.side,
+    ).toBe("low");
+
+    data.cameraBounds = { left: -300, right: 300, high: -100, low: 25 };
+    preview.refresh();
+    await preview.idle();
+
+    expect(
+      root.querySelector<HTMLElement>(".stage-preview__bound")?.textContent,
+    ).toContain("25");
   });
 });

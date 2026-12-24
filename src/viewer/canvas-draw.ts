@@ -1,3 +1,4 @@
+// Copied from stage-viewer-web, src/viewer/canvas-draw.ts (HEAD 940ab15), with one difference: it outlines every selected element (decision 013).
 // Draws the composed layers of the preview on its canvas. Needs a real 2D
 // canvas, so it is verified in a real browser (the visual suite), never in a
 // jsdom test; `getContext("2d")` returning `null` degrades to doing nothing.

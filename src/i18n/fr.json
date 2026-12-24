@@ -65,7 +65,13 @@
     "reflectionHeight": "Hauteur du reflet",
     "reflectionHeightHelp": "Taille verticale du reflet : 1 est la taille du combattant. Une valeur négative le retourne.",
     "wholeNumberRequired": "{{label}} doit être un nombre entier.",
-    "intensityRange": "{{label}} doit être un nombre entier de 0 à 255."
+    "intensityRange": "{{label}} doit être un nombre entier de 0 à 255.",
+    "cameraZoomHeading": "Zoom de la caméra",
+    "zoomInLabel": "Zoom avant",
+    "zoomOutLabel": "Zoom arrière",
+    "tensionLabel": "Tension",
+    "aboveZeroRequired": "{{label}} doit être supérieur à 0.",
+    "notNegativeRequired": "{{label}} doit valoir 0 ou plus."
   },
   "common": {
     "numberRequired": "{{label}} doit être un nombre."
@@ -158,7 +164,14 @@
     "unavailableHeading": "Aperçu 3D indisponible",
     "webglUnavailable": "Ce navigateur ou cet environnement n'a pas pu créer de rendu WebGL pour l'aperçu 3D.",
     "modelLoadError": "Le modèle 3D n'a pas pu être chargé : {{message}}",
-    "needsModelHint": "La caméra 3D, la mise à l'échelle en perspective et la profondeur des joueurs appartiennent à un stage 3D. Ajoutez un modèle ci-dessus pour en faire un stage 3D."
+    "needsModelHint": "La caméra 3D, la mise à l'échelle en perspective et la profondeur des joueurs appartiennent à un stage 3D. Ajoutez un modèle ci-dessus pour en faire un stage 3D.",
+    "loadingPreview": "Chargement de l'aperçu 3D…",
+    "modelNotFound": "Le modèle 3D référencé « {{referencedName}} » est introuvable dans le dossier chargé.",
+    "modelAmbiguous": "Plusieurs fichiers nommés « {{referencedName}} » ont été trouvés dans le dossier chargé — impossible de déterminer lequel utiliser comme modèle 3D.",
+    "modelReadError": "Le fichier de modèle 3D « {{fileName}} » n'a pas pu être lu : {{message}}",
+    "environmentNotFound": "Le fichier d'éclairage référencé « {{referencedName}} » est introuvable dans le dossier chargé.",
+    "environmentAmbiguous": "Plusieurs fichiers nommés « {{referencedName}} » ont été trouvés dans le dossier chargé — impossible de déterminer lequel utiliser pour l'éclairage.",
+    "environmentReadError": "Le fichier d'éclairage « {{fileName}} » n'a pas pu être lu : {{message}}"
   },
   "actions": {
     "undo": "Annuler",
@@ -187,7 +200,13 @@
     "label": "Le stage comme un match le montre. Cliquez un élément pour le sélectionner.",
     "nothing": "Rien à dessiner pour l'instant : donnez un sprite à un élément, ou affichez une couche masquée.",
     "openModel": "Ouvrir la section 3D",
-    "tick": "Tick {{tick}}"
+    "tick": "Tick {{tick}}",
+    "freeCamera": "Caméra libre",
+    "matchCamera": "Caméra du match",
+    "boundLeft": "Limite gauche",
+    "boundRight": "Limite droite",
+    "boundHigh": "Limite haute",
+    "boundLow": "Limite basse"
   },
   "shell": {
     "openStage": "Ouvrir un autre stage…",
@@ -228,7 +247,14 @@
     "play": "Lecture",
     "pause": "Pause",
     "step": "Pas à pas",
-    "reset": "Réinitialiser"
+    "reset": "Réinitialiser",
+    "viewModeLabel": "Affichage",
+    "viewModeOverview": "Vue d'ensemble",
+    "viewModeGameWindow": "Fenêtre de jeu",
+    "stageLabel": "Stage : faites-le glisser ou utilisez les flèches pour déplacer la caméra",
+    "distanceLabel": "Distance entre les combattants",
+    "distanceClose": "Proches",
+    "distanceFar": "Éloignés"
   },
   "bgctrl": {
     "groupNumber": "Groupe {{n}}",

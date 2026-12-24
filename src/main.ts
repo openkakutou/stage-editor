@@ -391,6 +391,7 @@ export function renderApp(
     selectedElements = new Set<BGElement>();
     renderCharacteristicsEditor(characteristicsContainer, doc.stage, {
       onChange: handleEditCommand,
+      onBoundFocus: (side) => previewHandle?.showBound(side),
     });
     // The previous stage's renderer is freed before the new one is made.
     modelSession?.dispose();
@@ -851,6 +852,7 @@ export function renderApp(
     if (loadedStage) {
       renderCharacteristicsEditor(characteristicsContainer, loadedStage, {
         onChange: handleEditCommand,
+        onBoundFocus: (side) => previewHandle?.showBound(side),
       });
       if (modelSession) {
         renderModelEditor(modelEditorContainer, loadedStage, modelSession, {

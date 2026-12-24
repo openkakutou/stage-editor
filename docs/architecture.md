@@ -198,6 +198,8 @@ canvas and reads `modelBytes` at every draw; `model-editor.ts` changes the
 files and calls `updateTransform`/`updateCamera`. `three` is still imported
 dynamically, once a model is held.
 
+A second mode, chosen by the "Free camera" button, replaces the match's frame by the orbit camera (`model-preview.ts` of `src/editor`, `<wuik-viewport-3d>`): `ModelSession.setMode` mounts one of the two in the same element and lets the other go. In the match's frame (the default) the model is drawn by the viewer's `src/viewer/model-preview.ts`, through the game's own camera matrix (`model-camera.ts`), with Ikemen GO's texture sampling (`model-material.ts`, `model-stage-scene.ts`) and the model's animations (`model-animation.ts`). The camera is `camera-controller.ts` (position, view, fighters' distance; `match-zoom.ts` for the zoom and the bounds at a zoom), owned by `stage-preview.ts`, which gives every `BGCamera` it makes both to the module's `drawStage` (the 2D layers) and to `ModelSession.setCamera` (the model); the Stage tab's camera fields reach it through `refresh()`. All of these files are copies of `stage-viewer-web`'s, named in their first line (decision 018, which also lists what should become shared).
+
 The model and lighting files come from the opened folder (resolved by base
 name like the sprite sheet; a missing, ambiguous or unreadable one is not an
 error, the 3D tab then asks for the file) — `.vibe/decisions/015`. Assigning

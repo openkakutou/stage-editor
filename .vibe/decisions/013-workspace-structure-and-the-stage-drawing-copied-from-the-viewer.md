@@ -22,3 +22,4 @@ status: accepted
 
 **Update, backlog item 019.** `src/viewer/canvas-draw.ts` is no longer a copy: `defaultDrawComposition` takes the indices of every selected element (`readonly number[]`) and outlines each one, where the viewer's file outlines one. The viewer will take this version later; until then, a copy of `canvas-draw.ts` from the viewer must keep this change (the other five copied files are unchanged). A 3D stage's model is now drawn in the middle (decision 015): the "Known limits" above about the model and about one outlined element no longer hold; animation still does not play. The "model's live preview stays in its own section" sentence is replaced by the same decision.
 
+**Update, backlog item 020.** The copy from `stage-viewer-web` is now of HEAD 940ab15 and covers the camera and the model rendering as well as the drawing; each copied file starts with a line naming its source. The list, the differences and what should become shared are in decision 018.

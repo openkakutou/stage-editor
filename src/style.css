@@ -180,10 +180,15 @@ wuik-app-shell {
   border: 1px solid var(--wuik-color-border);
   border-radius: var(--wuik-space-2);
   background: var(--wuik-color-surface);
-  /* The stage box below is sized from this one: the largest 4:3 that fits. */
+}
+
+/* The room above the controls: the stage box below is sized from it, the largest 4:3 that fits. */
+.stage-preview__area {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
   container-type: size;
-  /* Room the playback controls take under the stage box. */
-  --stage-controls-height: 3rem;
 }
 
 /*
@@ -194,7 +199,7 @@ wuik-app-shell {
 .stage-preview__stack {
   position: relative;
   margin: auto;
-  width: min(100cqw, calc((100cqh - var(--stage-controls-height)) * 4 / 3));
+  width: min(100cqw, calc(100cqh * 4 / 3));
   aspect-ratio: 4 / 3;
 }
 
@@ -206,14 +211,28 @@ wuik-app-shell {
   cursor: pointer;
 }
 
-/* Over a model the pointer goes through to it (orbit, pan, zoom); a click still picks the element, from the box. */
-.stage-preview__stack--model .stage-preview__canvas {
-  pointer-events: none;
-}
-
 .stage-preview__model {
   position: absolute;
   inset: 0;
+}
+
+.model-preview__viewport {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.model-preview__loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--wuik-space-2);
+  color: var(--wuik-color-text-muted);
+  font-size: var(--wuik-font-size-sm);
+  pointer-events: none;
 }
 
 .stage-preview__model wuik-viewport-3d {
@@ -305,10 +324,16 @@ wuik-app-shell {
     height: auto;
   }
 
+  /* One column: the stage box keeps the 4:3 of the view, the controls under it take what they need. */
   .workspace__stage {
     order: -1;
-    height: min(60vh, 75vw);
     flex: none;
+  }
+
+  .stage-preview__area {
+    flex: none;
+    aspect-ratio: 4 / 3;
+    max-height: 60vh;
   }
 
   .workspace__side,
@@ -937,12 +962,94 @@ wuik-tab-panel[data-section="keys"] {
 /* The playback controls and the tick under the stage. */
 .stage-preview__controls {
   box-sizing: border-box;
-  height: var(--stage-controls-height);
+  flex: none;
+  padding-block: var(--wuik-space-2);
   display: flex;
+  flex-wrap: wrap;
+  align-content: center;
   align-items: center;
   justify-content: center;
-  gap: var(--wuik-space-3);
+  gap: var(--wuik-space-2) var(--wuik-space-3);
   padding-inline: var(--wuik-space-2);
+}
+
+.stage-preview__camera-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: center;
+  gap: var(--wuik-space-2) var(--wuik-space-3);
+}
+
+.background-preview__view-mode {
+  min-width: 10rem;
+}
+
+.background-preview__distance {
+  display: flex;
+  flex: 1 1 14rem;
+  flex-direction: column;
+  gap: var(--wuik-space-1);
+  max-width: 24rem;
+  font-size: var(--wuik-font-size-sm);
+  color: var(--wuik-color-text-muted);
+}
+
+.background-preview__distance[hidden] {
+  display: none;
+}
+
+/* The line of a camera bound, on the edge of the stage it is. */
+.stage-preview__bound {
+  position: absolute;
+  z-index: 1;
+  padding: 0 var(--wuik-space-2);
+  font-size: var(--wuik-font-size-sm);
+  line-height: 1.6;
+  color: var(--wuik-color-text);
+  background: var(--wuik-color-surface);
+  border: 0 solid var(--wuik-color-primary);
+  pointer-events: none;
+}
+
+.stage-preview__bound[hidden] {
+  display: none;
+}
+
+.stage-preview__bound[data-side="left"],
+.stage-preview__bound[data-side="right"] {
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  writing-mode: vertical-rl;
+}
+
+.stage-preview__bound[data-side="left"] {
+  left: 0;
+  border-left-width: 3px;
+}
+
+.stage-preview__bound[data-side="right"] {
+  right: 0;
+  border-right-width: 3px;
+}
+
+.stage-preview__bound[data-side="high"],
+.stage-preview__bound[data-side="low"] {
+  left: 0;
+  right: 0;
+  text-align: center;
+}
+
+.stage-preview__bound[data-side="high"] {
+  top: 0;
+  border-top-width: 3px;
+}
+
+.stage-preview__bound[data-side="low"] {
+  bottom: 0;
+  border-bottom-width: 3px;
 }
 
 .stage-preview__controls[hidden] {

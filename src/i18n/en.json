@@ -65,7 +65,13 @@
     "reflectionHeight": "Reflection Height",
     "reflectionHeightHelp": "Vertical size of the reflection: 1 is the fighter's size. A negative value flips it.",
     "wholeNumberRequired": "{{label}} must be a whole number.",
-    "intensityRange": "{{label}} must be a whole number from 0 to 255."
+    "intensityRange": "{{label}} must be a whole number from 0 to 255.",
+    "cameraZoomHeading": "Camera Zoom",
+    "zoomInLabel": "Zoom In",
+    "zoomOutLabel": "Zoom Out",
+    "tensionLabel": "Tension",
+    "aboveZeroRequired": "{{label}} must be above 0.",
+    "notNegativeRequired": "{{label}} must be 0 or more."
   },
   "common": {
     "numberRequired": "{{label}} must be a number."
@@ -158,7 +164,14 @@
     "unavailableHeading": "3D preview unavailable",
     "webglUnavailable": "This browser or environment could not create a WebGL renderer for the 3D preview.",
     "modelLoadError": "The 3D model could not be loaded: {{message}}",
-    "needsModelHint": "The 3D camera, perspective scaling and player depth belong to a 3D stage. Add a model above to make this one a 3D stage."
+    "needsModelHint": "The 3D camera, perspective scaling and player depth belong to a 3D stage. Add a model above to make this one a 3D stage.",
+    "loadingPreview": "Loading 3D preview…",
+    "modelNotFound": "The referenced 3D model \"{{referencedName}}\" was not found in the loaded folder.",
+    "modelAmbiguous": "Multiple files named \"{{referencedName}}\" were found in the loaded folder — could not tell which one to use as the 3D model.",
+    "modelReadError": "The 3D model file \"{{fileName}}\" could not be read: {{message}}",
+    "environmentNotFound": "The referenced lighting file \"{{referencedName}}\" was not found in the loaded folder.",
+    "environmentAmbiguous": "Multiple files named \"{{referencedName}}\" were found in the loaded folder — could not tell which one to use for lighting.",
+    "environmentReadError": "The lighting file \"{{fileName}}\" could not be read: {{message}}"
   },
   "actions": {
     "undo": "Undo",
@@ -187,7 +200,13 @@
     "label": "The stage as a match shows it. Click an element to select it.",
     "nothing": "Nothing to draw yet: give an element a sprite, or show a hidden layer.",
     "openModel": "Open the 3D section",
-    "tick": "Tick {{tick}}"
+    "tick": "Tick {{tick}}",
+    "freeCamera": "Free camera",
+    "matchCamera": "Match camera",
+    "boundLeft": "Left bound",
+    "boundRight": "Right bound",
+    "boundHigh": "Top bound",
+    "boundLow": "Bottom bound"
   },
   "shell": {
     "openStage": "Open another stage…",
@@ -228,7 +247,14 @@
     "play": "Play",
     "pause": "Pause",
     "step": "Step",
-    "reset": "Reset"
+    "reset": "Reset",
+    "viewModeLabel": "View",
+    "viewModeOverview": "Overview",
+    "viewModeGameWindow": "Game window",
+    "stageLabel": "Stage: drag it or use the arrow keys to move the camera",
+    "distanceLabel": "Fighters' distance",
+    "distanceClose": "Close",
+    "distanceFar": "Far"
   },
   "bgctrl": {
     "groupNumber": "Group {{n}}",

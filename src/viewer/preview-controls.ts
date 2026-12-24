@@ -1,9 +1,11 @@
-// The row of controls under the stage: play or pause, step and reset. Copied
-// from `stage-viewer-web`'s `src/viewer/preview-controls.ts` (the transport
-// part only: the viewer's view-mode and distance controls move its camera,
-// which the editor's stage does not have); builds the DOM and reports what the
-// user asked for, the preview owns what each does.
+// Copied from stage-viewer-web, src/viewer/preview-controls.ts (HEAD 940ab15), unchanged: .vibe/decisions/018.
+// The row of controls under the stage: play or pause, step, reset, and the
+// choice between the game window and the overview. Builds the DOM and
+// reports what the user asked for; the preview owns what each does.
 import { t } from "../i18n/i18n.ts";
+import type { ViewMode } from "./camera-controller.ts";
+
+export type { ViewMode };
 
 export interface TransportControls {
   element: HTMLElement;
@@ -61,6 +63,101 @@ export function buildTransportControls(
       playing = next;
       play.textContent = playLabel();
       step.toggleAttribute("disabled", next);
+    },
+  };
+}
+
+/** The overview / game window choice: a labelled `<wuik-select>`, re-translated in place on a locale change. */
+export function buildViewModeSelect(
+  initial: ViewMode,
+  onChange: (next: ViewMode) => void,
+  localeRefreshers: Array<() => void>,
+): HTMLElement {
+  const select = document.createElement("wuik-select");
+  select.className = "background-preview__view-mode";
+  select.setAttribute("value", initial);
+  select.setAttribute("label", t("background.viewModeLabel", "View"));
+
+  const overview = document.createElement("option");
+  overview.value = "overview";
+  overview.textContent = t("background.viewModeOverview", "Overview");
+  const gameWindow = document.createElement("option");
+  gameWindow.value = "game-window";
+  gameWindow.textContent = t("background.viewModeGameWindow", "Game window");
+  select.append(overview, gameWindow);
+
+  select.addEventListener("wuik-change", (event) => {
+    const next = (event as CustomEvent<{ value: string }>).detail.value;
+    if (next === "overview" || next === "game-window") onChange(next);
+  });
+  localeRefreshers.push(() => {
+    select.setAttribute("label", t("background.viewModeLabel", "View"));
+    overview.textContent = t("background.viewModeOverview", "Overview");
+    gameWindow.textContent = t("background.viewModeGameWindow", "Game window");
+  });
+  return select;
+}
+
+/** The slider's steps from close (0) to far (`DISTANCE_STEPS`): a whole number reads in the percent the kit shows. */
+export const DISTANCE_STEPS = 100;
+
+export interface DistanceControl {
+  element: HTMLElement;
+  /** Puts the thumb at `step` (0 close, `DISTANCE_STEPS` far) without telling anyone. */
+  setStep: (step: number) => void;
+  /** Shows the control, or hides it where it does nothing (the overview). */
+  setVisible: (visible: boolean) => void;
+}
+
+/**
+ * The distance between the two fighters, from close to far: the camera of the
+ * game window zooms out as they go apart. A labelled `<wuik-slider>` between
+ * its two ends' names, re-translated in place on a locale change.
+ */
+export function buildDistanceControl(
+  initialStep: number,
+  onChange: (step: number) => void,
+  localeRefreshers: Array<() => void>,
+): DistanceControl {
+  const element = document.createElement("div");
+  element.className = "background-preview__distance";
+  const caption = document.createElement("span");
+  caption.className = "background-preview__distance-caption";
+  const close = document.createElement("span");
+  const far = document.createElement("span");
+  const slider = document.createElement("wuik-slider");
+  slider.setAttribute("min", "0");
+  slider.setAttribute("max", String(DISTANCE_STEPS));
+  slider.setAttribute("step", "1");
+  slider.setAttribute("value", String(initialStep));
+
+  const row = document.createElement("div");
+  row.className = "background-preview__distance-row";
+  row.append(close, slider, far);
+  element.append(caption, row);
+
+  const translate = (): void => {
+    const label = t("background.distanceLabel", "Fighters' distance");
+    caption.textContent = label;
+    slider.setAttribute("label", label);
+    close.textContent = t("background.distanceClose", "Close");
+    far.textContent = t("background.distanceFar", "Far");
+  };
+  translate();
+  localeRefreshers.push(translate);
+
+  slider.addEventListener("wuik-input", (event) => {
+    const value = (event as CustomEvent<{ value: number }>).detail.value;
+    onChange(Number(value));
+  });
+
+  return {
+    element,
+    setStep(step) {
+      slider.setAttribute("value", String(step));
+    },
+    setVisible(visible) {
+      element.hidden = !visible;
     },
   };
 }

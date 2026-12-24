@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-24
+
+### Added
+
+- A 3D stage opens in the frame of a match, as in `stage-viewer-web`: the camera moves by drag and arrow keys inside the stage's bounds, the zoom follows the fighters' distance (a slider, for a stage that zooms), the overview is fixed, and the 2D layers are placed by the same camera. The same for 2D stages. The model is drawn the way Ikemen GO draws it (its textures, its animation, played with the stage's Play, Step and Reset). A "Free camera" button gives the orbit camera back, "Match camera" returns.
+- The Stage tab edits the camera's `zoomin`, `zoomout` and `tension`; an edit of them or of the bounds is seen at once in the frame, and a line with its name and value marks a bound on the stage while its field has the focus.
+- The deploy workflow runs the visual tests in the pinned Playwright container, as the other apps do, and publishes only when they pass.
+
 ## [0.17.0] - 2026-12-24
 
 ### Changed
@@ -160,7 +168,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The app now uses the shared OpenKakutou design system for its layout and visual style, and can load and save a stage file (background, camera, and layer data) through the underlying stage library — the on-screen file loading, editing, and save screens themselves come in later updates.
 
-[Unreleased]: https://github.com/openkakutou/stage-editor/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/openkakutou/stage-editor/compare/v0.18.0...HEAD
+[0.18.0]: https://github.com/openkakutou/stage-editor/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/openkakutou/stage-editor/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/openkakutou/stage-editor/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/openkakutou/stage-editor/compare/v0.14.0...v0.15.0

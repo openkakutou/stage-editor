@@ -40,14 +40,25 @@ import {
   resolveLocalCoordSize,
   spriteRequestKey,
 } from "./background-composition.ts";
-import { moduleCamera } from "./camera-state.ts";
+import {
+  type CameraController,
+  bindCameraInput,
+  createCameraController,
+} from "./camera-controller.ts";
+import { cameraRange } from "./camera-state.ts";
 import { defaultDrawComposition } from "./canvas-draw.ts";
 import {
   INITIAL_VISIBILITY,
   type LayerVisibility,
   isLayerVisible,
 } from "./layer-visibility.ts";
-import { buildTransportControls } from "./preview-controls.ts";
+import { START_DISTANCE, maxFightersDistance } from "./match-zoom.ts";
+import {
+  DISTANCE_STEPS,
+  buildDistanceControl,
+  buildTransportControls,
+  buildViewModeSelect,
+} from "./preview-controls.ts";
 import { canvasPointFromClient, pickElementAt } from "./stage-hit.ts";
 
 export interface StagePreviewOptions {
@@ -82,13 +93,28 @@ export interface StagePreviewOptions {
 export interface ModelLayer {
   readonly element: HTMLElement;
   readonly modelBytes: Uint8Array | null;
+  /** How the model is looked at: in the match's frame (the camera of this preview moves it) or by a free orbit camera. */
+  mode(): "match" | "free";
+  setMode(mode: "match" | "free"): void;
+  /** Where the camera looks from, as the layers are placed. */
+  setCamera(camera: BGCamera): void;
+  setPlaying(playing: boolean): void;
+  step(): void;
+  reset(): void;
+  /** The stage's camera fields or the model's placement were edited. */
+  refresh(): void;
 }
+
+/** The sides of the camera's bounds whose line the preview can show. */
+export type BoundSide = "left" | "right" | "high" | "low";
 
 export interface StagePreviewHandle {
   /** Draws again from the stage as it is now (call after every edit). */
   refresh(): void;
   /** The elements to outline, by index. */
   setSelected(indices: readonly number[]): void;
+  /** Shows the line of a camera bound (the camera goes to it) while its field is edited; `null` takes it away. */
+  showBound(side: BoundSide | null): void;
   setVisibility(visibility: LayerVisibility): void;
   /** Resolves when every draw asked for so far is on the canvas. */
   idle(): Promise<void>;
@@ -135,7 +161,11 @@ export function renderStagePreview(
   const tickLabel = document.createElement("span");
   tickLabel.className = "stage-preview__tick";
   const localeRefreshers: Array<() => void> = [];
-  root.append(stack, note, controls);
+  // The stage box and its note share the room the controls leave.
+  const area = document.createElement("div");
+  area.className = "stage-preview__area";
+  area.append(stack, note);
+  root.append(area, controls);
 
   let spriteMeta = new Map<string, Sprite>();
   const pixels = new Map<string, ResolvedSpritePixels>();
@@ -163,6 +193,11 @@ export function renderStagePreview(
     return options.model !== undefined && options.model.modelBytes !== null;
   }
 
+  /** Whether the free orbit camera is on: the model is looked at from outside and the layers are not drawn. */
+  function freeCameraOn(): boolean {
+    return options.model?.mode() === "free" && hasModelLayer();
+  }
+
   function showNote(): void {
     const noElements = (stage.elements ?? []).length === 0;
     const has3dModel = stage.bgDef.modelFile !== "";
@@ -171,8 +206,7 @@ export function renderStagePreview(
     if (options.model) options.model.element.hidden = !modelShown;
     stack.hidden = nothingToShow;
     controls.hidden = nothingToShow;
-    stack.classList.toggle("stage-preview__stack--model", modelShown);
-    canvas.hidden = noElements;
+    canvas.hidden = noElements || freeCameraOn();
     note.hidden = !nothingToShow;
     modelButton.hidden = !(has3dModel && options.onOpenModelSection);
     modelButton.textContent = t(
@@ -250,8 +284,7 @@ export function renderStagePreview(
 
   /** The camera the module places the layers for: a 3D stage's 2D layers stay on the origin, its model has a camera of its own (as in the viewer). */
   function layersCamera(): BGCamera {
-    if (hasModelLayer()) return { x: 0, y: 0, zoom: 1 };
-    return moduleCamera(stage, { x: 0, y: 0 });
+    return camera.camera();
   }
 
   /** Gives the module the stage as it is now; frees the previous one only once the new one answers. */
@@ -293,7 +326,7 @@ export function renderStagePreview(
     note.hidden = !nothing;
     stack.hidden = nothing;
     controls.hidden = nothing;
-    canvas.hidden = nothing;
+    canvas.hidden = nothing || freeCameraOn();
     if (nothing) {
       modelButton.hidden = true;
       noteText.textContent = t(
@@ -375,10 +408,26 @@ export function renderStagePreview(
     frameHandle = requestFrame(onFrame);
   }
 
+  // The camera of the preview, one for the layers and the model, as in the
+  // viewer: the game window moves inside the bounds, at the zoom of the
+  // fighters' distance; the overview is fixed.
+  function onCameraChange(): void {
+    options.model?.setCamera(camera.camera());
+    syncCameraControls();
+    placeBound();
+    schedule(false);
+  }
+  const camera: CameraController = createCameraController(
+    stage,
+    onCameraChange,
+  );
+  options.model?.setCamera(camera.camera());
+
   const transport = buildTransportControls(
     {
       onTogglePlay: () => {
         playing = !playing;
+        options.model?.setPlaying(playing);
         transport.showPlaying(playing);
         if (playing) {
           // A resume never counts the time spent paused.
@@ -391,13 +440,17 @@ export function renderStagePreview(
       },
       onStep: () => {
         playback = stepPlayback(playback);
+        options.model?.step();
         showTick();
         schedule(false);
       },
       onReset: () => {
         playback = INITIAL_PLAYBACK_STATE;
         lastFrameTimestamp = null;
+        options.model?.reset();
         showTick();
+        // Puts the camera back at the round start too, which draws again.
+        camera.reset();
         schedule(false);
       },
     },
@@ -405,6 +458,112 @@ export function renderStagePreview(
   );
   controls.append(transport.element, tickLabel);
   showTick();
+
+  // The view choice, the fighters' distance (for a stage that zooms) and the
+  // free camera (for a stage with a model): the camera's own controls.
+  const farthest = maxFightersDistance(stage);
+  function stepOfDistance(distance: number): number {
+    if (farthest <= 0) return 0;
+    return Math.round(Math.min(1, distance / farthest) * DISTANCE_STEPS);
+  }
+  const viewModeSelect = buildViewModeSelect(
+    camera.viewMode(),
+    (next) => {
+      if (next !== camera.viewMode()) camera.setViewMode(next);
+    },
+    localeRefreshers,
+  );
+  const distance = buildDistanceControl(
+    stepOfDistance(START_DISTANCE),
+    (step) => camera.setFightersDistance((farthest * step) / DISTANCE_STEPS),
+    localeRefreshers,
+  );
+  const hasDistance = camera.zoomEnabled() && farthest > 0;
+  const freeButton = document.createElement("wuik-button");
+  freeButton.setAttribute("variant", "secondary");
+  freeButton.dataset.action = "toggle-free-camera";
+  freeButton.addEventListener("click", () => {
+    const model = options.model;
+    if (!model) return;
+    model.setMode(model.mode() === "free" ? "match" : "free");
+    showNote();
+    syncCameraControls();
+  });
+  const cameraRow = document.createElement("div");
+  cameraRow.className = "stage-preview__camera-controls";
+  cameraRow.append(viewModeSelect);
+  if (hasDistance) cameraRow.append(distance.element);
+  cameraRow.append(freeButton);
+  controls.append(cameraRow);
+
+  function syncCameraControls(): void {
+    const free = freeCameraOn();
+    const at = camera.fightersDistance() ?? START_DISTANCE;
+    distance.setStep(stepOfDistance(at));
+    distance.setVisible(camera.viewMode() === "game-window" && !free);
+    viewModeSelect.setAttribute("value", camera.viewMode());
+    viewModeSelect.toggleAttribute("disabled", free);
+    freeButton.hidden = !hasModelLayer();
+    const model = options.model;
+    if (model?.mode() === "free") {
+      freeButton.textContent = t("stagePreview.matchCamera", "Match camera");
+    } else {
+      freeButton.textContent = t("stagePreview.freeCamera", "Free camera");
+    }
+  }
+  syncCameraControls();
+  localeRefreshers.push(syncCameraControls);
+
+  // The camera is moved by dragging the stage or with the arrow keys while it
+  // has the focus, in the game window; not while the free camera is on, which
+  // takes the drag for itself.
+  const movable: CameraController = {
+    ...camera,
+    movable: () => camera.movable() && !freeCameraOn(),
+  };
+  localeRefreshers.push(
+    bindCameraInput(
+      stack,
+      stack,
+      movable,
+      resolveLocalCoordSize(stage.bgDef).width,
+    ),
+  );
+
+  // The line of a camera bound, at the edge the bound is, while its field is
+  // edited. The camera goes to that bound so the line is where the picture ends.
+  let boundSide: BoundSide | null = null;
+  const boundLine = document.createElement("div");
+  boundLine.className = "stage-preview__bound";
+  boundLine.hidden = true;
+  stack.append(boundLine);
+  function boundValue(side: BoundSide): number {
+    return stage.cameraBounds[side];
+  }
+  function placeBound(): void {
+    if (boundSide === null) {
+      boundLine.hidden = true;
+      return;
+    }
+    boundLine.hidden = false;
+    boundLine.dataset.side = boundSide;
+    const names: Record<BoundSide, string> = {
+      left: t("stagePreview.boundLeft", "Left bound"),
+      right: t("stagePreview.boundRight", "Right bound"),
+      high: t("stagePreview.boundHigh", "Top bound"),
+      low: t("stagePreview.boundLow", "Bottom bound"),
+    };
+    boundLine.textContent = `${names[boundSide]} ${boundValue(boundSide)}`;
+  }
+  function goToBound(side: BoundSide): void {
+    if (camera.viewMode() !== "game-window") camera.setViewMode("game-window");
+    const range = cameraRange(stage, camera.camera().zoom);
+    const at = camera.position();
+    if (side === "left") camera.moveTo({ x: range.left, y: at.y });
+    if (side === "right") camera.moveTo({ x: range.right, y: at.y });
+    if (side === "high") camera.moveTo({ x: at.x, y: range.high });
+    if (side === "low") camera.moveTo({ x: at.x, y: range.low });
+  }
 
   // A click anywhere in the box picks the element under it (the canvas may
   // let the pointer through to the model behind it, which turns on a drag):
@@ -447,7 +606,22 @@ export function renderStagePreview(
   schedule();
 
   return {
-    refresh: () => schedule(true),
+    refresh: () => {
+      // The camera's fields may have been edited: hold the camera inside
+      // the new bounds at the new zoom, and give the model the new values.
+      camera.moveTo(camera.position());
+      options.model?.setCamera(camera.camera());
+      options.model?.refresh();
+      if (boundSide !== null) goToBound(boundSide);
+      syncCameraControls();
+      placeBound();
+      schedule(true);
+    },
+    showBound(side) {
+      boundSide = side;
+      if (side !== null) goToBound(side);
+      placeBound();
+    },
     setSelected(index) {
       selected = index;
       if (!disposed) drawComposition(canvas, plan, selected, hasModelLayer());
