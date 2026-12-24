@@ -483,7 +483,7 @@ wuik-app-shell {
   font-weight: var(--wuik-font-weight-medium);
 }
 
-.characteristics-editor__input {
+.characteristics-editor__input:not(wuik-text-input) {
   box-sizing: border-box;
   width: 100%;
   max-width: 28rem;
@@ -496,16 +496,16 @@ wuik-app-shell {
   border-radius: var(--wuik-space-1);
 }
 
-.characteristics-editor__input:focus-visible {
+.characteristics-editor__input:not(wuik-text-input):focus-visible {
   outline: 2px solid var(--wuik-color-focus);
   outline-offset: -2px;
 }
 
-.characteristics-editor__input.is-invalid {
+.characteristics-editor__input:not(wuik-text-input).is-invalid {
   border-color: var(--wuik-color-error);
 }
 
-.characteristics-editor__input.is-invalid:focus-visible {
+.characteristics-editor__input:not(wuik-text-input).is-invalid:focus-visible {
   outline-color: var(--wuik-color-error);
 }
 
@@ -527,8 +527,8 @@ wuik-app-shell {
 .elements-editor {
   display: flex;
   flex-direction: column;
-  gap: var(--wuik-space-3);
-  padding: var(--wuik-space-4);
+  gap: var(--wuik-space-2);
+  padding: var(--wuik-space-3);
 }
 
 /*
@@ -541,6 +541,45 @@ wuik-app-shell {
 
 .elements-editor__summary {
   font-size: var(--wuik-font-size-sm);
+}
+
+.elements-editor__head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--wuik-space-2);
+  min-width: 0;
+}
+
+.elements-editor__head h2 {
+  flex: none;
+  margin: 0;
+  font-size: var(--wuik-font-size-md);
+}
+
+.elements-editor__head .elements-editor__summary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.elements-editor__section {
+  border-top: 1px solid var(--wuik-color-border);
+  padding-block: var(--wuik-space-1);
+}
+
+.elements-editor__section > summary {
+  padding-block: var(--wuik-space-1);
+  font-weight: var(--wuik-font-weight-medium);
+  cursor: pointer;
+}
+
+.elements-editor__section-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--wuik-space-2);
+  padding-block: var(--wuik-space-1);
 }
 
 .elements-editor__body {
@@ -564,7 +603,7 @@ wuik-app-shell {
   font-weight: var(--wuik-font-weight-medium);
 }
 
-.elements-editor__input {
+.elements-editor__input:not(wuik-text-input) {
   box-sizing: border-box;
   width: 100%;
   max-width: 24rem;
@@ -578,7 +617,7 @@ wuik-app-shell {
   border-radius: var(--wuik-space-1);
 }
 
-.elements-editor__input.is-invalid {
+.elements-editor__input:not(wuik-text-input).is-invalid {
   border-color: var(--wuik-color-error);
 }
 
@@ -737,7 +776,7 @@ wuik-app-shell {
   font-weight: var(--wuik-font-weight-medium);
 }
 
-.model-editor__input {
+.model-editor__input:not(wuik-text-input) {
   box-sizing: border-box;
   width: 100%;
   padding: var(--wuik-space-2);
@@ -749,16 +788,16 @@ wuik-app-shell {
   border-radius: var(--wuik-space-1);
 }
 
-.model-editor__input:focus-visible {
+.model-editor__input:not(wuik-text-input):focus-visible {
   outline: 2px solid var(--wuik-color-focus);
   outline-offset: -2px;
 }
 
-.model-editor__input.is-invalid {
+.model-editor__input:not(wuik-text-input).is-invalid {
   border-color: var(--wuik-color-error);
 }
 
-.model-editor__input.is-invalid:focus-visible {
+.model-editor__input:not(wuik-text-input).is-invalid:focus-visible {
   outline-color: var(--wuik-color-error);
 }
 
@@ -1113,11 +1152,6 @@ wuik-tab-panel[data-section="keys"] {
   margin-top: var(--wuik-space-3);
 }
 
-.animation-editor__heading {
-  margin: 0;
-  font-size: var(--wuik-font-size-md);
-}
-
 .animation-editor__sharing {
   margin: 0;
   color: var(--wuik-color-text-muted);
@@ -1190,14 +1224,8 @@ wuik-tab-panel[data-section="keys"] {
   font-weight: 600;
 }
 
-.frame-strip__help {
+.frame-strip__spacer {
   flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--wuik-color-text-muted);
-  font-size: var(--wuik-font-size-sm);
 }
 
 .frame-strip__body {
@@ -1280,4 +1308,14 @@ wuik-tab-panel[data-section="keys"] {
   display: flex;
   flex-direction: column;
   gap: var(--wuik-space-2);
+}
+
+/* A number box of the kit draws its own border: it takes the width of a native field, not its look. */
+wuik-text-input:is(
+    .characteristics-editor__input,
+    .elements-editor__input,
+    .model-editor__input
+  ) {
+  display: block;
+  width: 100%;
 }

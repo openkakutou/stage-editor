@@ -1,0 +1,13 @@
+- tabpanel "Keys":
+  - button "Keyboard Shortcuts" [expanded]
+  - text: Save Ctrl+S
+  - button "Rebind Save"
+  - text: Undo Ctrl+Z
+  - button "Rebind Undo"
+  - text: Redo Ctrl+Y
+  - button "Rebind Redo"
+  - text: Add BG Element Ctrl+Shift+A
+  - button "Rebind Add BG Element"
+  - text: Delete Selection Delete
+  - button "Rebind Delete Selection"
+  - status

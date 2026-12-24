@@ -172,13 +172,14 @@ export function renderStagePreview(
   const closeStage = options.closeStage ?? defaultCloseStage;
   const drawComposition = options.drawComposition ?? defaultDrawComposition;
 
-  const note = document.createElement("div");
+  const note = document.createElement("wuik-empty-state");
   note.className = "stage-preview__empty";
-  const noteText = document.createElement("p");
+  const noteText = document.createElement("span");
   const modelButton = document.createElement("wuik-button");
   modelButton.setAttribute("variant", "secondary");
   modelButton.dataset.action = "open-model-section";
   modelButton.hidden = true;
+  modelButton.slot = "actions";
   modelButton.addEventListener("click", () => options.onOpenModelSection?.());
   note.append(noteText, modelButton);
   // The box the stage is drawn in, of the canvas's own shape: the 3D model's
@@ -360,6 +361,7 @@ export function renderStagePreview(
     canvas.hidden = nothing || freeCameraOn();
     if (nothing) {
       modelButton.hidden = true;
+      modelButton.slot = "actions";
       noteText.textContent = t(
         "stagePreview.nothing",
         "Nothing to draw yet: give an element a sprite, or show a hidden layer.",

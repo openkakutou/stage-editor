@@ -1,0 +1,11 @@
+- tabpanel "Controllers":
+  - button "Add group"
+  - button "Add controller" [disabled]
+  - button "Duplicate" [disabled]
+  - button "Remove" [disabled]
+  - button "Move up" [disabled]
+  - button "Move down" [disabled]
+  - text: Filter by element or type
+  - searchbox "Filter by element or type"
+  - group
+  - text: No controller yet Add a group, then a controller, to make the stage move.

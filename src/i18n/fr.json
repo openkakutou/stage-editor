@@ -128,7 +128,11 @@
     "selectHint": "Sélectionnez un élément dans la liste, ou cliquez-le sur le stage, pour modifier ses champs. Sélectionnez-en plusieurs pour les modifier ensemble.",
     "deletedControllersNote": "{{count}} entrées de contrôleurs BG nomment encore l'id {{ids}} supprimé ; elles ne nomment plus aucun élément.",
     "idLabel": "ID",
-    "controllersHeading": "Contrôleurs"
+    "controllersHeading": "Contrôleurs",
+    "sectionGeneral": "Général",
+    "sectionAnimation": "Animation",
+    "sectionPosition": "Position",
+    "sectionDrawing": "Dessin"
   },
   "model": {
     "modelPlacementHeading": "Placement du modèle 3D",
@@ -363,7 +367,6 @@
     "noSheetHint": "Chargez une feuille de sprites pour y choisir un sprite."
   },
   "animation": {
-    "heading": "Animation {{number}}",
     "sharedWith": "Aussi jouée par {{names}} : une modification ici les change aussi.",
     "missingHeading": "L'action {{number}} n'existe pas",
     "missing": "Aucun bloc [Begin Action {{number}}] ne contient les images de cet élément : il n'affiche rien.",
@@ -384,7 +387,7 @@
     "frameN": "image {{n}}",
     "play": "Jouer seule",
     "stop": "Arrêter",
-    "frameOf": "Image {{n}} sur {{count}}",
+    "frameOf": "Animation {{number}} · image {{n}} sur {{count}}",
     "blendNone": "Aucune",
     "blendAdd": "Addition",
     "blendAdd1": "Addition, moitié",
@@ -401,6 +404,7 @@
     "stripAdd": "Ajouter une image après celle choisie",
     "stripCell": "Image {{n}}, {{time}} ticks",
     "loopMark": "La boucle commence ici",
-    "stripHelp": "Flèches : choisir, Alt+flèches : déplacer, Suppr : retirer. Alt+glisser sur le stage déplace le décalage de l'image."
+    "stripHelp": "Flèches : choisir, Alt+flèches : déplacer, Suppr : retirer. Alt+glisser sur le stage déplace le décalage de l'image.",
+    "stripHelpLabel": "Aide : images"
   }
 }

@@ -1,0 +1,8 @@
+- dialog "Choose a sprite for frame 1":
+  - text: Choose a sprite for frame 1 Search by group and image
+  - searchbox "Search by group and image"
+  - list:
+    - button "— none —"
+    - listitem:
+      - button /0, 0 \(\d+×\d+\)/
+  - button "Close"

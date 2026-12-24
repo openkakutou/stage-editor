@@ -2,6 +2,7 @@ import { CommandStack } from "@openkakutou/web-ui-kit";
 import type { Command } from "@openkakutou/web-ui-kit";
 import { describe, expect, it, vi } from "vitest";
 import { initAppI18n } from "../i18n/i18n.ts";
+import { commitKitField } from "../test-support/kit-fields.ts";
 import type { BGdef, Model, StageData } from "../wasm/types.ts";
 import {
   defaultReflection,
@@ -129,8 +130,7 @@ function selectFile(dropZone: Element, file: File): void {
 }
 
 function blur(input: HTMLInputElement, value: string): void {
-  input.value = value;
-  input.dispatchEvent(new Event("blur"));
+  commitKitField(input, value);
 }
 
 const MODEL = new Uint8Array([1, 2]);
@@ -237,7 +237,7 @@ describe("renderModelEditor — always-visible fields", () => {
     blur(near as HTMLInputElement, "not-a-number");
 
     expect(loadedStage.bgDef.near).toBe(1);
-    expect(near?.classList.contains("is-invalid")).toBe(true);
+    expect(near?.hasAttribute("error")).toBe(true);
     expect(pushed).toHaveLength(0);
   });
 

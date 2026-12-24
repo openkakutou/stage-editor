@@ -42,8 +42,12 @@ async function openSample(page: import("@playwright/test").Page) {
 }
 
 async function startOf(page: import("@playwright/test").Page) {
-  const x = await page.getByLabel("Start X", { exact: true }).inputValue();
-  const y = await page.getByLabel("Start Y", { exact: true }).inputValue();
+  const x = await page
+    .getByRole("spinbutton", { name: "Start X", exact: true })
+    .inputValue();
+  const y = await page
+    .getByRole("spinbutton", { name: "Start Y", exact: true })
+    .inputValue();
   return { x: Number(x), y: Number(y) };
 }
 

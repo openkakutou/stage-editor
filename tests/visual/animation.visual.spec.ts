@@ -71,10 +71,10 @@ test("a frame is chosen, its time changed and seen, the strip reordered and a fr
 
     await page.locator(".frame-strip__cell").nth(1).click();
     await expect(page.locator(".animation-editor__frame-title")).toHaveText(
-      "Frame 2 of 3",
+      "Animation 1 · frame 2 of 3",
     );
-    await page.locator('[data-field="frame-time"]').fill("12");
-    await page.locator('[data-field="frame-time"]').blur();
+    await page.locator('[data-field="frame-time"] input').fill("12");
+    await page.locator('[data-field="frame-time"] input').blur();
     expect(await times(page)).toEqual(["10", "12", "30"]);
 
     await page.locator(".frame-strip__cell").nth(1).focus();
@@ -128,17 +128,17 @@ test("the blend is chosen with its strengths, not typed as a code", async ({
   try {
     await page.locator(".frame-strip__cell").first().click();
     await page
-      .locator('[data-field="frame-blend-kind"]')
+      .locator('[data-field="frame-blend-kind"] select')
       .selectOption("addAlpha");
-    await page.locator('[data-field="frame-blend-src"]').fill("200");
-    await page.locator('[data-field="frame-blend-src"]').blur();
+    await page.locator('[data-field="frame-blend-src"] input').fill("200");
+    await page.locator('[data-field="frame-blend-src"] input').blur();
 
-    await expect(page.locator('[data-field="frame-blend-dst"]')).toHaveValue(
-      "128",
-    );
-    await expect(page.locator('[data-field="frame-blend-src"]')).toHaveValue(
-      "200",
-    );
+    await expect(
+      page.locator('[data-field="frame-blend-dst"] input'),
+    ).toHaveValue("128");
+    await expect(
+      page.locator('[data-field="frame-blend-src"] input'),
+    ).toHaveValue("200");
   } finally {
     done();
   }
@@ -167,7 +167,8 @@ test("dragging the element moves its start and the fields follow at once; Alt+dr
   const done = await openAnimated(page);
   try {
     const { x, y, perViewPixel } = await pointOnFire(page);
-    const field = (label: string) => page.getByLabel(label, { exact: true });
+    const field = (label: string) =>
+      page.getByRole("spinbutton", { name: label, exact: true });
     const startX = Number(await field("Start X").inputValue());
     const offsetBefore = Number(await field("Offset X").inputValue());
 

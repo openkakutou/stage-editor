@@ -18,7 +18,7 @@ English — all documentation, backlog items, code comments, and other generated
 
 Stage data (`.def` + referenced sprite sheet) is parsed and serialized by the `stage` Go library (github.com/openkakutou/stage), not reimplemented here. This repo consumes it as a WebAssembly module, loaded client-side — no Go toolchain, no server, keeping this project a static site. Unlike `stage-viewer-web`, this app needs `stage`'s **write** path (format-preserving `.def` serialization), not just its read path.
 
-A WASM build (`stage.wasm` + `wasm_exec.js`, exposing both the read and write surface from the same binary) is published on every `stage` tagged release (see `stage`'s `.vibe/backlog/done/006-wasm-entrypoint-and-release-pipeline.md`). Run `npm run wasm:download -- <version>` (e.g. `npm run wasm:download -- v0.35.0`) to fetch the pinned release assets for a specific `stage` version tag straight into `public/wasm/` — no Go toolchain or sibling `../stage` checkout needed. `public/wasm/` stays gitignored either way: the artifact is downloaded, never committed.
+A WASM build (`stage.wasm` + `wasm_exec.js`, exposing both the read and write surface from the same binary) is published on every `stage` tagged release (see `stage`'s `.vibe/backlog/done/006-wasm-entrypoint-and-release-pipeline.md`). Run `npm run wasm:download -- <version>` (e.g. `npm run wasm:download -- v0.35.1`) to fetch the pinned release assets for a specific `stage` version tag straight into `public/wasm/` — no Go toolchain or sibling `../stage` checkout needed. `public/wasm/` stays gitignored either way: the artifact is downloaded, never committed.
 
 **The current pin lives in exactly one place: the `wasm:download -- vX.Y.Z` argument in `.github/workflows/deploy-pages.yml`.** That is the source of truth a `stage` release should update — see `stage`'s own `CLAUDE.md` ("WASM release propagation") and `roadmap`'s `.vibe/decisions/016-wasm-version-pinning-push-based-propagation.md` for the org-wide policy: exact pins, bumped by the producer's own release step, no scheduled job. When bumping by hand, also update the illustrative version number in this section and in `README.md`'s install instructions so they don't drift into stale examples.
 
@@ -30,26 +30,31 @@ Every feature and fix touching MUGEN/Ikemen GO formats or behavior must be compa
 
 ## Architecture
 
-Early scaffold stage — only the build setup and an entry point exist so far.
-
 ```
 stage-editor/
-├── index.html        # Vite entry HTML
+├── index.html           # Vite entry HTML
 ├── src/
-│   ├── main.ts        # app entry point
-│   ├── version.ts      # app version constant
-│   └── version.test.ts # placeholder test
-├── vite.config.ts     # Vite + Vitest config
+│   ├── main.ts          # the app: toolbar, tabs (Layers, Controllers, Stage, Keys), the stage in the middle, the fields on the right
+│   ├── version.ts       # app version constant (read from package.json)
+│   ├── document/        # the stage in memory, its unsaved state, the shared undo/redo stack
+│   ├── editor/          # layer list, element / animation / controller / characteristics / 3D model editors, sprite picker, save
+│   ├── input/           # the stage folder input (.def and its sprite sheet)
+│   ├── i18n/            # English and French texts, the app's i18n setup
+│   ├── shell/           # the confirmation dialog
+│   ├── shortcuts/       # rebindable keyboard shortcuts
+│   ├── viewer/          # the stage drawn as a match shows it (camera, playback, drag, 3D model layer), copied in part from stage-viewer-web
+│   ├── wasm/            # bridge to the `stage` WASM module and the StageData types
+│   └── wizard/          # the new stage wizard
+├── scripts/             # download of the `stage` WASM build
+├── tests/visual/        # Playwright tests and baselines (made in the pinned container only)
+├── docs/                # architecture, development, testing, desktop
+├── vite.config.ts       # Vite + Vitest config
 ├── tsconfig.json
-└── biome.json         # lint/format config
+└── biome.json           # lint/format config
 ```
 
-Planned, as features land (not yet present):
-- `src/wasm/` — bridge to the `stage` WASM module in write mode (load, edit, save, adapt results to TS types)
-- `src/editor/` — stage file input, characteristics editor, BG element/layer editor, save/export, new stage wizard
-- `public/wasm/` — the built/downloaded `.wasm` + `wasm_exec.js` (gitignored, see above)
+All of the above exists; nothing is planned in this layout. The detailed module descriptions are in `.vibe/modules/` and `docs/architecture.md`.
 
-<!-- The import below loads the compact codebase map into every session. It is maintained by /vibe:sync; details (modules/, models.md, glossary.md) stay on-demand. -->
 @.vibe/index.md
 
 ## Development workflow (Vibe Coding)

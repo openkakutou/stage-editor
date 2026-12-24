@@ -20,6 +20,11 @@ import {
   setAnimation,
 } from "./animation-edits.ts";
 import {
+  compactNumber,
+  labelledCheckbox,
+  labelledSelect,
+} from "./compact-fields.ts";
+import {
   DEFAULT_STRENGTHS,
   type FrameBlend,
   type FrameBlendKind,
@@ -74,37 +79,28 @@ const BLEND_LABELS: Record<FrameBlendKind, [string, string]> = {
   other: ["animation.blendOther", "Other (as written)"],
 };
 
-function field(label: string, control: HTMLElement): HTMLElement {
-  const wrapper = document.createElement("label");
+/** A caption over a compact control; the control itself is named by its `aria-label`. */
+function captioned(label: string, control: HTMLElement): HTMLElement {
+  const wrapper = document.createElement("div");
   wrapper.className = "animation-editor__field";
   const text = document.createElement("span");
+  text.setAttribute("aria-hidden", "true");
   text.textContent = label;
   wrapper.append(text, control);
   return wrapper;
 }
 
-function numberInput(
+function numberField(
   dataField: string,
+  label: string,
   value: number,
   onCommit: (value: number) => void,
   limits: { min?: number; max?: number } = {},
-): HTMLInputElement {
-  const input = document.createElement("input");
-  input.type = "number";
-  input.step = "1";
-  if (limits.min !== undefined) input.min = String(limits.min);
-  if (limits.max !== undefined) input.max = String(limits.max);
-  input.dataset.field = dataField;
-  input.value = String(value);
-  input.addEventListener("change", () => {
-    const parsed = Number.parseInt(input.value, 10);
-    if (Number.isNaN(parsed)) {
-      input.value = String(value);
-      return;
-    }
-    onCommit(parsed);
-  });
-  return input;
+): HTMLElement {
+  return captioned(
+    label,
+    compactNumber({ field: dataField, label, value, onCommit, ...limits }),
+  );
 }
 
 export function buildAnimationEditor(
@@ -114,13 +110,6 @@ export function buildAnimationEditor(
   const number = element.actionNumber;
   const root = document.createElement("section");
   root.className = "animation-editor";
-
-  const heading = document.createElement("h3");
-  heading.className = "animation-editor__heading";
-  heading.textContent = t("animation.heading", "Animation {{number}}", {
-    number: String(number),
-  });
-  root.appendChild(heading);
 
   const sharing = elementsSharing(stage, number, element);
   if (sharing.length > 0) {
@@ -154,38 +143,46 @@ export function buildAnimationEditor(
   if (frame !== undefined) {
     const title = document.createElement("p");
     title.className = "animation-editor__frame-title";
-    title.textContent = t("animation.frameOf", "Frame {{n}} of {{count}}", {
-      n: String(index + 1),
-      count: String(animation.frames.length),
-    });
+    title.textContent = t(
+      "animation.frameOf",
+      "Animation {{number}} · frame {{n}} of {{count}}",
+      {
+        number: String(number),
+        n: String(index + 1),
+        count: String(animation.frames.length),
+      },
+    );
     root.appendChild(title);
     root.appendChild(spriteCell());
     const grid = document.createElement("div");
     grid.className = "animation-editor__grid";
     grid.append(
-      field(
+      numberField(
+        "frame-time",
         t("animation.time", "Time (ticks)"),
-        numberInput("frame-time", frame.time, (v) =>
+        frame.time,
+        (v) =>
           editFrame((draft) => {
             draft.time = v;
           }),
-        ),
       ),
-      field(
+      numberField(
+        "frame-x",
         t("animation.offsetX", "Offset X"),
-        numberInput("frame-x", frame.offsetX ?? 0, (v) =>
+        frame.offsetX ?? 0,
+        (v) =>
           editFrame((draft) => {
             draft.offsetX = v;
           }),
-        ),
       ),
-      field(
+      numberField(
+        "frame-y",
         t("animation.offsetY", "Offset Y"),
-        numberInput("frame-y", frame.offsetY ?? 0, (v) =>
+        frame.offsetY ?? 0,
+        (v) =>
           editFrame((draft) => {
             draft.offsetY = v;
           }),
-        ),
       ),
     );
     root.appendChild(grid);
@@ -296,43 +293,25 @@ export function buildAnimationEditor(
   function flips(): HTMLElement {
     const wrapper = document.createElement("div");
     wrapper.className = "animation-editor__flips";
-    const box = (
-      dataField: string,
-      label: string,
-      checked: boolean | undefined,
-      set: (draft: BGAnimFrame, value: boolean) => void,
-    ): HTMLElement => {
-      const item = document.createElement("label");
-      item.className = "animation-editor__flip";
-      const input = document.createElement("input");
-      input.type = "checkbox";
-      input.dataset.field = dataField;
-      input.checked = checked === true;
-      input.addEventListener("change", () =>
-        editFrame((draft) => set(draft, input.checked)),
-      );
-      const text = document.createElement("span");
-      text.textContent = label;
-      item.append(input, text);
-      return item;
-    };
     wrapper.append(
-      box(
-        "frame-flip-h",
-        t("animation.flipH", "Flip horizontally"),
-        frame.flipH,
-        (draft, v) => {
-          draft.flipH = v;
-        },
-      ),
-      box(
-        "frame-flip-v",
-        t("animation.flipV", "Flip vertically"),
-        frame.flipV,
-        (draft, v) => {
-          draft.flipV = v;
-        },
-      ),
+      labelledCheckbox({
+        field: "frame-flip-h",
+        label: t("animation.flipH", "Flip horizontally"),
+        checked: frame.flipH === true,
+        onCommit: (checked) =>
+          editFrame((draft) => {
+            draft.flipH = checked;
+          }),
+      }),
+      labelledCheckbox({
+        field: "frame-flip-v",
+        label: t("animation.flipV", "Flip vertically"),
+        checked: frame.flipV === true,
+        onCommit: (checked) =>
+          editFrame((draft) => {
+            draft.flipV = checked;
+          }),
+      }),
     );
     return wrapper;
   }
@@ -346,48 +325,47 @@ export function buildAnimationEditor(
         draft.blend = formatFrameBlend(next);
       });
 
-    const select = document.createElement("select");
-    select.dataset.field = "frame-blend-kind";
-    for (const kind of Object.keys(BLEND_LABELS) as FrameBlendKind[]) {
+    const kinds = (Object.keys(BLEND_LABELS) as FrameBlendKind[]).filter(
       // "Other" is offered only for a word Ikemen GO's table does not have.
-      if (kind === "other" && current.kind !== "other") continue;
-      const option = document.createElement("option");
-      option.value = kind;
-      option.textContent = t(BLEND_LABELS[kind][0], BLEND_LABELS[kind][1]);
-      select.appendChild(option);
-    }
-    select.value = current.kind;
-    select.addEventListener("change", () => {
-      const kind = select.value as FrameBlendKind;
-      const strengths =
-        current.kind === "addAlpha" || current.kind === "subAlpha"
-          ? { src: current.src, dst: current.dst }
-          : DEFAULT_STRENGTHS;
-      save({ ...current, ...strengths, kind });
-    });
-    wrapper.appendChild(field(t("animation.blend", "Transparency"), select));
+      (kind) => kind !== "other" || current.kind === "other",
+    );
+    wrapper.appendChild(
+      labelledSelect({
+        field: "frame-blend-kind",
+        label: t("animation.blend", "Transparency"),
+        value: current.kind,
+        choices: kinds.map(
+          (kind) =>
+            [kind, t(BLEND_LABELS[kind][0], BLEND_LABELS[kind][1])] as const,
+        ),
+        onCommit: (value) => {
+          const kind = value as FrameBlendKind;
+          const strengths =
+            current.kind === "addAlpha" || current.kind === "subAlpha"
+              ? { src: current.src, dst: current.dst }
+              : DEFAULT_STRENGTHS;
+          save({ ...current, ...strengths, kind });
+        },
+      }),
+    );
 
     if (current.kind === "addAlpha" || current.kind === "subAlpha") {
       const strengths = document.createElement("div");
       strengths.className = "animation-editor__grid";
       strengths.append(
-        field(
+        numberField(
+          "frame-blend-src",
           t("animation.blendSource", "Picture strength (0-255)"),
-          numberInput(
-            "frame-blend-src",
-            current.src,
-            (v) => save({ ...current, src: clamp(v) }),
-            { min: 0, max: 255 },
-          ),
+          current.src,
+          (v) => save({ ...current, src: clamp(v) }),
+          { min: 0, max: 255 },
         ),
-        field(
+        numberField(
+          "frame-blend-dst",
           t("animation.blendDestination", "Behind strength (0-255)"),
-          numberInput(
-            "frame-blend-dst",
-            current.dst,
-            (v) => save({ ...current, dst: clamp(v) }),
-            { min: 0, max: 255 },
-          ),
+          current.dst,
+          (v) => save({ ...current, dst: clamp(v) }),
+          { min: 0, max: 255 },
         ),
       );
       wrapper.appendChild(strengths);
@@ -406,21 +384,18 @@ export function buildAnimationEditor(
   }
 
   function loopSelect(): HTMLElement {
-    const select = document.createElement("select");
-    select.dataset.field = "loop-start";
-    animation?.frames.forEach((_, at) => {
-      const option = document.createElement("option");
-      option.value = String(at);
-      option.textContent = String(at + 1);
-      select.appendChild(option);
+    return labelledSelect({
+      field: "loop-start",
+      label: t("animation.loopStart", "Loop from frame"),
+      value: String(animation?.loopStart ?? 0),
+      choices: (animation?.frames ?? []).map(
+        (_, at) => [String(at), String(at + 1)] as const,
+      ),
+      onCommit: (value) =>
+        edit((draft) => {
+          draft.loopStart = Number(value);
+        }),
     });
-    select.value = String(animation?.loopStart ?? 0);
-    select.addEventListener("change", () =>
-      edit((draft) => {
-        draft.loopStart = Number(select.value);
-      }),
-    );
-    return field(t("animation.loopStart", "Loop from frame"), select);
   }
 }
 

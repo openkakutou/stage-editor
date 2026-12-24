@@ -621,16 +621,22 @@ function buildNumericField(options: NumericFieldOptions): HTMLElement {
   const labelEl = document.createElement("label");
   labelEl.className = "model-editor__label";
   labelEl.htmlFor = inputId;
+  labelEl.setAttribute("aria-hidden", "true");
   labelEl.textContent = label;
   wrapper.appendChild(labelEl);
 
-  const input = document.createElement("input");
-  input.type = "number";
-  input.step = "any";
+  // The kit's compact number box, named by its aria-label.
+  const input = document.createElement("wuik-text-input") as HTMLElement & {
+    value: string;
+  };
+  input.setAttribute("type", "number");
+  input.setAttribute("compact", "");
+  input.setAttribute("step", "any");
+  input.setAttribute("aria-label", label);
   input.id = inputId;
   input.className = "model-editor__input";
   input.dataset.field = field;
-  input.value = String(read());
+  input.setAttribute("value", String(read()));
   wrapper.appendChild(input);
 
   const errorEl = document.createElement("span");
@@ -640,13 +646,13 @@ function buildNumericField(options: NumericFieldOptions): HTMLElement {
 
   function setInvalid(message: string | null): void {
     if (message === null) {
-      input.classList.remove("is-invalid");
+      input.removeAttribute("error");
       input.removeAttribute("aria-invalid");
       errorEl.hidden = true;
       errorEl.textContent = "";
       return;
     }
-    input.classList.add("is-invalid");
+    input.setAttribute("error", message);
     input.setAttribute("aria-invalid", "true");
     errorEl.hidden = false;
     errorEl.textContent = message;
@@ -674,7 +680,7 @@ function buildNumericField(options: NumericFieldOptions): HTMLElement {
     setInvalid(null);
   }
 
-  input.addEventListener("blur", () => {
+  input.addEventListener("wuik-change", () => {
     const value = Number(input.value);
     if (input.value.trim() === "" || Number.isNaN(value)) {
       setInvalid(

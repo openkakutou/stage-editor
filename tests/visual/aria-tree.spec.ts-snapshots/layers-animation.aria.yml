@@ -1,0 +1,80 @@
+- banner:
+  - text: /Stage Editor v0\.\d+\.\d+ sample\.def/
+  - status: All changes saved
+  - button "Undo" [disabled]
+  - button "Redo" [disabled]
+  - button "Save"
+  - status
+  - button "Open another stage…"
+  - button "Light theme"
+  - combobox "Language":
+    - option "English" [selected]
+    - option "Français"
+- main:
+  - tablist:
+    - tab "Layers" [selected]
+    - tab "Controllers"
+    - tab "Stage"
+    - tab "Keys"
+  - tabpanel "Layers":
+    - button "Add"
+    - button "Add 3D model"
+    - button "Remove"
+    - button "Hide"
+    - button "Show alone"
+    - group:
+      - button "sky · normal"
+      - button "cloud · parallax"
+      - button "fire · anim"
+  - 'group "Stage: drag it or use the arrow keys to move the camera"':
+    - img "The stage as a match shows it. Click an element to select it."
+  - button "Play": ▶
+  - button "Step": ⏭
+  - button "Reset": ↺
+  - text: /Tick \d+ View/
+  - combobox "View":
+    - option "Overview"
+    - option "Game window" [selected]
+  - slider "Fighters' distance": /\d+/
+  - text: /\d+ px Frames \(3\)/
+  - 'button "Help: frames"': "?"
+  - button "Hide frames" [expanded]
+  - listbox "Frames":
+    - option /Frame 1, \d+ ticks/: /\d+ ↻/
+    - option /Frame 2, \d+ ticks/ [selected]
+    - option /Frame 3, \d+ ticks/
+  - button "Add a frame after the chosen one": +
+  - heading "Element" [level=2]
+  - paragraph: fire · anim · layer 0 · (0, 0)
+  - group: General
+  - group:
+    - text: Animation
+    - paragraph: Animation 1 · frame 2 of 3
+    - text: 1, 0
+    - button "Choose a sprite for frame 2": Choose…
+    - spinbutton "Time (ticks)": /\d+/
+    - spinbutton "Offset X": "0"
+    - spinbutton "Offset Y": "0"
+    - checkbox "Flip horizontally"
+    - text: Flip horizontally
+    - checkbox "Flip vertically"
+    - text: Flip vertically Transparency
+    - combobox "Transparency":
+      - option "None" [selected]
+      - option "Add"
+      - option "Add, half"
+      - option "Add, with strengths"
+      - option "Subtract"
+      - option "Subtract, with strengths"
+    - text: Loop from frame
+    - combobox "Loop from frame":
+      - option "1" [selected]
+      - option "2"
+      - option "3"
+    - button "New animation"
+  - group:
+    - text: Position Start X
+    - spinbutton "Start X": "0"
+    - text: Start Y
+    - spinbutton "Start Y": "0"
+  - group: Drawing

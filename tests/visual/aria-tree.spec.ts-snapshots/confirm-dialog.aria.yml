@@ -1,0 +1,6 @@
+- dialog "Discard changes?":
+  - text: ""
+  - paragraph: You have unsaved changes to this stage. Opening another stage will discard them.
+  - button "Keep editing"
+  - button "Discard and open"
+  - button "Close"

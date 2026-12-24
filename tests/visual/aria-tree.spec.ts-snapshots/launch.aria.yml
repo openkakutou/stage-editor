@@ -1,0 +1,18 @@
+- banner:
+  - text: /Stage Editor v0\.\d+\.\d+/
+  - button "Dark theme"
+  - combobox "Language":
+    - option "English" [selected]
+    - option "Français"
+- main:
+  - heading "Edit a stage" [level=1]
+  - paragraph: Open a stage folder to change its camera, its layers and its shadow, and save it without breaking it. Or start a new stage.
+  - button "Select a stage folder (containing its .def file, e.g. stage.def) …or drag and drop a stage folder here":
+    - paragraph: Select a stage folder (containing its .def file, e.g. stage.def)
+    - paragraph: …or drag and drop a stage folder here
+    - status
+  - status
+  - paragraph: Or start from scratch
+  - heading "Start a New Stage" [level=2]
+  - button "Blank Stage"
+  - button "Simple Room"

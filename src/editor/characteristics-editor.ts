@@ -529,25 +529,28 @@ function buildNumericField(
   const labelEl = document.createElement("label");
   labelEl.className = "characteristics-editor__label";
   labelEl.htmlFor = inputId;
+  labelEl.setAttribute("aria-hidden", "true");
   labelEl.textContent = label;
   wrapper.appendChild(labelEl);
 
-  const input = document.createElement("input");
-  input.type = "number";
-  input.step = "any";
+  // The kit's compact number box, named by its aria-label; the label above it
+  // is the visible text.
+  const input = document.createElement("wuik-text-input") as HTMLElement & {
+    value: string;
+  };
+  input.setAttribute("type", "number");
+  input.setAttribute("compact", "");
+  input.setAttribute("step", "any");
+  input.setAttribute("aria-label", label);
   input.id = inputId;
   input.className = "characteristics-editor__input";
   input.dataset.field = field;
-  input.value = String(initialValue);
+  input.setAttribute("value", String(initialValue));
   wrapper.appendChild(input);
 
   if (options.help !== undefined) {
-    const helpEl = document.createElement("span");
-    helpEl.className = "characteristics-editor__help";
-    helpEl.id = `${inputId}-help`;
-    helpEl.textContent = options.help;
-    input.setAttribute("aria-describedby", helpEl.id);
-    wrapper.appendChild(helpEl);
+    // The kit shows the hint under the field and describes the field by it.
+    input.setAttribute("hint", options.help);
   }
 
   const errorEl = document.createElement("span");
@@ -557,13 +560,13 @@ function buildNumericField(
 
   function setInvalid(message: string | null): void {
     if (message === null) {
-      input.classList.remove("is-invalid");
+      input.removeAttribute("error");
       input.removeAttribute("aria-invalid");
       errorEl.hidden = true;
       errorEl.textContent = "";
       return;
     }
-    input.classList.add("is-invalid");
+    input.setAttribute("error", message);
     input.setAttribute("aria-invalid", "true");
     errorEl.hidden = false;
     errorEl.textContent = message;
@@ -571,7 +574,7 @@ function buildNumericField(
 
   let currentValue = initialValue;
 
-  input.addEventListener("blur", () => {
+  input.addEventListener("wuik-change", () => {
     const value = Number(input.value);
     if (input.value.trim() === "" || Number.isNaN(value)) {
       setInvalid(

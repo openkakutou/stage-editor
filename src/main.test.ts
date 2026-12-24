@@ -14,6 +14,7 @@ import type { LoadedModel } from "./editor/model-preview.ts";
 import { initAppI18n } from "./i18n/i18n.ts";
 import { renderApp } from "./main.ts";
 import { appShortcutManager } from "./shortcuts/app-shortcut-manager.ts";
+import { commitKitField } from "./test-support/kit-fields.ts";
 import { defaultDrawComposition } from "./viewer/canvas-draw.ts";
 import { resetWasmBridgeForTests } from "./wasm/bridge.ts";
 import type { WasmBridgeOptions } from "./wasm/bridge.ts";
@@ -879,7 +880,9 @@ describe("renderApp — the work shell", () => {
     );
     if (!deltaX) throw new Error("no batch field");
     deltaX.value = "5";
-    deltaX.dispatchEvent(new Event("input"));
+    deltaX.dispatchEvent(
+      new CustomEvent("wuik-input", { detail: { value: "5" }, bubbles: true }),
+    );
     root
       .querySelector<HTMLElement>('[data-action="apply-offset"]')
       ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
@@ -1096,8 +1099,7 @@ describe("renderApp — the 3D model in the middle (backlog item 019)", () => {
     );
     if (!offsetY) throw new Error("no offset field");
 
-    offsetY.value = "12";
-    offsetY.dispatchEvent(new Event("blur"));
+    commitKitField(offsetY, "12");
     expect(stage()?.model.offsetY).toBe(12);
     expect(root.querySelector<HTMLElement>(".app-unsaved")?.dataset.state).toBe(
       "unsaved",

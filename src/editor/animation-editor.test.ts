@@ -55,14 +55,20 @@ function setup(
   rerender();
   const q = (selector: string) => root.querySelector<HTMLElement>(selector);
   const input = (field: string) =>
-    q(`[data-field="${field}"]`) as HTMLInputElement;
+    q(`[data-field="${field}"]`) as HTMLElement & { value: string };
+  /** A value chosen in a kit field: the host says so with `wuik-change`. */
   const change = (field: string, value: string) => {
-    const element = input(field);
-    element.value = value;
-    element.dispatchEvent(new Event("change"));
+    input(field).dispatchEvent(
+      new CustomEvent("wuik-change", { detail: { value }, bubbles: true }),
+    );
+  };
+  const check = (field: string, checked: boolean) => {
+    input(field).dispatchEvent(
+      new CustomEvent("wuik-change", { detail: { checked }, bubbles: true }),
+    );
   };
   const saved = () => stage.animations?.["3"];
-  return { stage, stack, root, q, input, change, saved, elements };
+  return { stage, stack, root, q, input, change, check, saved, elements };
 }
 
 afterEach(() => document.body.replaceChildren());
@@ -72,9 +78,9 @@ describe("buildAnimationEditor: the fields of the chosen frame", () => {
     const { q, input } = setup({ frame: 2 });
 
     expect(q(".animation-editor__frame-title")?.textContent).toBe(
-      "Frame 3 of 3",
+      "Animation 3 · frame 3 of 3",
     );
-    expect(input("frame-time").value).toBe("9");
+    expect(input("frame-time").getAttribute("value")).toBe("9");
     expect(q(".animation-editor__frame")).toBeNull();
   });
 
@@ -90,14 +96,12 @@ describe("buildAnimationEditor: the fields of the chosen frame", () => {
   });
 
   it("edits the offset and the flips of the chosen frame", () => {
-    const { change, input, saved } = setup();
+    const { change, check, saved } = setup();
 
     change("frame-x", "-4");
     change("frame-y", "6");
-    for (const field of ["frame-flip-h", "frame-flip-v"]) {
-      input(field).checked = true;
-      input(field).dispatchEvent(new Event("change"));
-    }
+    check("frame-flip-h", true);
+    check("frame-flip-v", true);
 
     expect(saved()?.frames[1]).toMatchObject({
       offsetX: -4,
@@ -117,7 +121,7 @@ describe("buildAnimationEditor: the fields of the chosen frame", () => {
     change("frame-blend-src", "200");
     change("frame-blend-dst", "40");
     expect(saved()?.frames[1].blend).toBe("AS200D40");
-    expect(input("frame-blend-src").value).toBe("200");
+    expect(input("frame-blend-src").getAttribute("value")).toBe("200");
 
     change("frame-blend-kind", "subAlpha");
     expect(saved()?.frames[1].blend).toBe("SS200D40");

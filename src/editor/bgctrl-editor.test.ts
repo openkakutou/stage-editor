@@ -94,7 +94,7 @@ describe("renderBgCtrlEditor — the list", () => {
     ]);
   });
 
-  it("gives the whole sentence, with every name, as the row's title", () => {
+  it("writes the whole sentence, with every name, in a row the kit cuts with an ellipsis and a tooltip", () => {
     const many = [
       ...Array.from({ length: 3 }, () => element(3, "wall")),
       element(3, "tree"),
@@ -105,8 +105,9 @@ describe("renderBgCtrlEditor — the list", () => {
     const row = root.querySelector<HTMLElement>(
       'wuik-list-row[data-bgctrl-group="0"][data-bgctrl-controller="0"]',
     );
-    expect(row?.textContent).toBe("Move wall ×3 and 1 more · at tick 5");
-    expect(row?.title).toBe("Move wall ×3, tree · at tick 5");
+    expect(row?.textContent).toBe("Move wall ×3, tree · at tick 5");
+    expect(row?.hasAttribute("truncate")).toBe(true);
+    expect(row?.title).toBe("");
   });
 
   it("says so when there is no group yet", () => {

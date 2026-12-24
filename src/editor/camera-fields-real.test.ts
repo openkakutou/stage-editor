@@ -1,10 +1,11 @@
-// The camera's fields of the Stage tab on a real stage (cvs2london, a copy in
-// src/wasm/testdata/real-stages), through the real stage module: an edit
-// changes its own line of the file, and undo gives the original bytes back.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { CommandStack } from "@openkakutou/web-ui-kit";
 import { beforeEach, describe, expect, it } from "vitest";
+// The camera's fields of the Stage tab on a real stage (cvs2london, a copy in
+// src/wasm/testdata/real-stages), through the real stage module: an edit
+// changes its own line of the file, and undo gives the original bytes back.
+import { commitKitField } from "../test-support/kit-fields.ts";
 import {
   loadStage,
   resetWasmBridgeForTests,
@@ -67,7 +68,7 @@ function edit(root: HTMLElement, field: string, value: string): void {
   const input = root.querySelector<HTMLInputElement>(`[data-field="${field}"]`);
   if (!input) throw new Error(`no field ${field}`);
   input.value = value;
-  input.dispatchEvent(new Event("blur"));
+  commitKitField(input);
 }
 
 function changedLines(before: string, after: string): string[] {

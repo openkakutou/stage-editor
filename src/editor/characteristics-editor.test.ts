@@ -1,6 +1,7 @@
 import type { Command } from "@openkakutou/web-ui-kit";
 import { describe, expect, it, vi } from "vitest";
 import { initAppI18n } from "../i18n/i18n.ts";
+import { commitKitField } from "../test-support/kit-fields.ts";
 import type { StageData } from "../wasm/types.ts";
 import {
   defaultReflection,
@@ -121,7 +122,7 @@ describe("renderCharacteristicsEditor", () => {
 
     const input = inputFor(root, "cameraBounds.left");
     input.value = "-200";
-    input.dispatchEvent(new Event("blur"));
+    commitKitField(input);
 
     expect(stage.cameraBounds.left).toBe(-200);
     // The unrelated stage-boundaries "left" field must stay untouched —
@@ -140,7 +141,7 @@ describe("renderCharacteristicsEditor", () => {
 
     const input = inputFor(root, "stageBoundaries.topBound");
     input.value = "not a number";
-    input.dispatchEvent(new Event("blur"));
+    commitKitField(input);
 
     expect(stage.stageBoundaries.topBound).toBe(0);
     expect(onChange).not.toHaveBeenCalled();
@@ -184,7 +185,7 @@ describe("renderCharacteristicsEditor", () => {
 
     const input = inputFor(root, "cameraBounds.left");
     input.value = "-200";
-    input.dispatchEvent(new Event("blur"));
+    commitKitField(input);
 
     expect(stage.cameraBounds.left).toBe(-200);
     pushed?.undo();
@@ -204,7 +205,7 @@ describe("renderCharacteristicsEditor", () => {
 
     const input = inputFor(root, "cameraBounds.left");
     input.value = "-180";
-    input.dispatchEvent(new Event("blur"));
+    commitKitField(input);
 
     expect(onChange).not.toHaveBeenCalled();
   });
@@ -336,17 +337,12 @@ describe("renderCharacteristicsEditor — shadow and reflection (backlog item 01
     const root = document.createElement("div");
     renderCharacteristicsEditor(root, stageWithShadow());
 
-    const fadeHelp = root.querySelector(
-      "#characteristics-editor-shadow\\.fadeEnd-help",
-    )?.textContent;
-    const reflectionHelp = root.querySelector(
-      "#characteristics-editor-reflection\\.intensity-help",
-    )?.textContent;
+    const fadeHelp = inputFor(root, "shadow.fadeEnd").getAttribute("hint");
+    const reflectionHelp = inputFor(root, "reflection.intensity").getAttribute(
+      "hint",
+    );
     expect(fadeHelp).toContain("negative above the ground");
     expect(reflectionHelp).toContain("0 turns the reflection off");
-    expect(
-      inputFor(root, "reflection.intensity").getAttribute("aria-describedby"),
-    ).toBe("characteristics-editor-reflection.intensity-help");
   });
 
   it("commits a shadow height on blur and keeps every setting it does not edit", () => {
@@ -357,7 +353,7 @@ describe("renderCharacteristicsEditor — shadow and reflection (backlog item 01
 
     const input = inputFor(root, "shadow.yScale");
     input.value = "-0.5";
-    input.dispatchEvent(new Event("blur"));
+    commitKitField(input);
 
     expect(stage.shadow.yScale).toBe(-0.5);
     expect(stage.shadow.xShear).toBe(0.25);
@@ -376,7 +372,7 @@ describe("renderCharacteristicsEditor — shadow and reflection (backlog item 01
 
     const input = inputFor(root, "reflection.intensity");
     input.value = "0";
-    input.dispatchEvent(new Event("blur"));
+    commitKitField(input);
     expect(stage.reflection.intensity).toBe(0);
 
     commands[0].undo();
@@ -400,7 +396,7 @@ describe("renderCharacteristicsEditor — shadow and reflection (backlog item 01
     ] as const) {
       const input = inputFor(root, field);
       input.value = value;
-      input.dispatchEvent(new Event("blur"));
+      commitKitField(input);
       expect(input.getAttribute("aria-invalid")).toBe("true");
     }
 
@@ -445,8 +441,7 @@ describe("renderCharacteristicsEditor — shadow and reflection (backlog item 01
     );
     expect(labelText(root, "reflection.intensity")).toBe("Intensité du reflet");
     expect(
-      root.querySelector("#characteristics-editor-reflection\\.intensity-help")
-        ?.textContent,
+      inputFor(root, "reflection.intensity").getAttribute("hint"),
     ).toContain("0 désactive le reflet");
 
     await i18n.changeLanguage("en");
@@ -501,7 +496,7 @@ describe("renderCharacteristicsEditor — the camera's zoom and tension (backlog
   function blurWith(root: HTMLElement, field: string, value: string): void {
     const input = inputFor(root, field);
     input.value = value;
-    input.dispatchEvent(new Event("blur"));
+    commitKitField(input);
   }
 
   it("offers the zoom in, the zoom out and the tension, filled from the stage", () => {

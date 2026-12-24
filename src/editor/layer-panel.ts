@@ -62,10 +62,6 @@ function modelRowText(label: string | null, off: boolean): string {
   return `${summary} · ${t("layers.hiddenMark", "hidden")}`;
 }
 
-function innerButton(row: HTMLElement): HTMLButtonElement | null {
-  return row.shadowRoot?.querySelector("button") ?? null;
-}
-
 function actionButton(
   action: string,
   variant: "secondary" | "danger",
@@ -182,9 +178,7 @@ export function renderLayerPanel(
   }
 
   function focusRow(index: number): void {
-    const row = rowOf(index);
-    const button = row ? innerButton(row) : null;
-    button?.focus();
+    rowOf(index)?.focus();
   }
 
   function range(from: number, to: number): Set<number> {

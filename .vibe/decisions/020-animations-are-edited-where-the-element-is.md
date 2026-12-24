@@ -16,3 +16,9 @@ Status: accepted (backlog item 023).
 - **The frame seen on the stage**: choosing a frame seeks the preview to the tick the frame starts at (`startTickOfFrame`), which pauses it; Play plays from there; the strip follows the tick.
 - **Two drags told apart by Alt**: a press inside the box of the chosen element moves the element's start (item 022); with Alt held at the press it moves the offset of the chosen frame, in the same units (checked against the real module: `stage-drag-real.test.ts`). The arrow keys of the stage still move the element.
 - The fields on the right follow a drag while the button is down.
+
+## Revision 2 (backlog item 024)
+
+- The fields of a frame, and the number fields of the Element panel, the Stage tab and the 3D model, are the kit's `<wuik-text-input compact type="number">` named by their `aria-label` (`compact-fields.ts` for the animation, a `wuik-change` event instead of the native `change`); selects and checkboxes are `<wuik-select>` and `<wuik-checkbox>`. A field with a help text gives it as the kit's `hint`, which describes the field inside the kit's own shadow tree (an `aria-describedby` to an id of the page cannot).
+- The Element panel: the title and the summary on one line, the fields in `<details>` sections (General, Animation, Position, Drawing) whose open state is remembered per section. There are no motion fields in the editor today, so no Motion section.
+- The strip's keys are a `<wuik-help-hint>`.

@@ -55,8 +55,10 @@ export function buildFrameStrip(options: FrameStripOptions): FrameStrip | null {
   const title = document.createElement("span");
   title.className = "frame-strip__title";
   title.textContent = `${t("animation.strip", "Frames")} (${count})`;
-  const help = document.createElement("span");
+  // The keys, in a hint that opens on a click, a hover or the focus.
+  const help = document.createElement("wuik-help-hint");
   help.className = "frame-strip__help";
+  help.setAttribute("label", t("animation.stripHelpLabel", "Help: frames"));
   help.textContent = t(
     "animation.stripHelp",
     "Arrows choose, Alt+arrows move, Delete removes. Alt+drag on the stage moves the frame's offset.",
@@ -69,7 +71,9 @@ export function buildFrameStrip(options: FrameStripOptions): FrameStrip | null {
     ? t("animation.stripShow", "Show frames")
     : t("animation.stripHide", "Hide frames");
   fold.addEventListener("click", () => options.onFold(!options.folded));
-  header.append(title, help, fold);
+  const spacer = document.createElement("span");
+  spacer.className = "frame-strip__spacer";
+  header.append(title, help, spacer, fold);
   root.appendChild(header);
 
   const body = document.createElement("div");

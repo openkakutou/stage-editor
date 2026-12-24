@@ -138,22 +138,27 @@ describe.skipIf(!existsSync(corpus))(
           );
         };
         render();
-        const setField = (field: string, value: string) => {
-          const input = fields.querySelector<HTMLInputElement>(
+        const host = (field: string) => {
+          const found = fields.querySelector<HTMLElement>(
             `[data-field="${field}"]`,
           );
-          if (!input) throw new Error(field);
-          input.value = value;
-          input.dispatchEvent(new Event("change"));
+          if (!found) throw new Error(field);
+          return found;
         };
-        const flip = (field: string) => {
-          const input = fields.querySelector<HTMLInputElement>(
-            `[data-field="${field}"]`,
+        const setField = (field: string, value: string) =>
+          host(field).dispatchEvent(
+            new CustomEvent("wuik-change", {
+              detail: { value },
+              bubbles: true,
+            }),
           );
-          if (!input) throw new Error(field);
-          input.checked = !input.checked;
-          input.dispatchEvent(new Event("change"));
-        };
+        const flip = (field: string) =>
+          host(field).dispatchEvent(
+            new CustomEvent("wuik-change", {
+              detail: { checked: !host(field).hasAttribute("checked") },
+              bubbles: true,
+            }),
+          );
         const pressKey = (name: string, altKey = false) =>
           strip.querySelector(".frame-strip__cells")?.dispatchEvent(
             new KeyboardEvent("keydown", {
@@ -186,14 +191,11 @@ describe.skipIf(!existsSync(corpus))(
           ["remove", () => pressKey("Delete")],
           [
             "loopstart",
-            () => {
-              const select = fields.querySelector<HTMLSelectElement>(
-                '[data-field="loop-start"]',
-              );
-              if (!select) throw new Error("loop");
-              select.value = select.value === "0" ? "1" : "0";
-              select.dispatchEvent(new Event("change"));
-            },
+            () =>
+              setField(
+                "loop-start",
+                host("loop-start").getAttribute("value") === "0" ? "1" : "0",
+              ),
           ],
         ];
         const originalText = Buffer.from(original).toString("utf-8");

@@ -233,8 +233,9 @@ export function renderBgCtrlEditor(
             controller: controllerIndex,
           };
           const description = describeController(controller, group, elements());
-          const row = makeRow(controllerPlace, description.text, false);
-          row.title = description.full;
+          // The whole text, cut with an ellipsis and a tooltip where the row is too narrow.
+          const row = makeRow(controllerPlace, description.full, false);
+          row.setAttribute("truncate", "");
           body.appendChild(row);
           const haystack =
             `${description.full} ${controller.type}`.toLowerCase();
@@ -760,8 +761,7 @@ export function renderBgCtrlEditor(
       const controller = (group.controllers ?? [])[row.place.controller];
       if (!controller) continue;
       const description = describeController(controller, group, elements());
-      row.element.textContent = description.text;
-      row.element.title = description.full;
+      row.element.textContent = description.full;
     }
   }
 

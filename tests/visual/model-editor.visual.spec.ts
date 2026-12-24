@@ -67,7 +67,7 @@ test("preview after a committed Offset field edit matches its baseline", async (
   // in-place scene mutation path (.vibe/decisions/004, point 1) -- Offset X
   // alone is enough to prove that contract without three near-duplicate
   // scenarios (.vibe/decisions/009).
-  const offsetXField = page.locator("input[data-field='model.offsetX']");
+  const offsetXField = page.locator("[data-field='model.offsetX'] input");
   await offsetXField.fill("3");
   await offsetXField.blur();
 

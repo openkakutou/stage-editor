@@ -47,7 +47,58 @@ start = 0,0
 `;
 
 /** A folder on disk holding the 3D stage; `withLayer` adds a 2D layer to its `.def`. */
-function writeStageFolder(withLayer: boolean): string {
+/**
+ * A glTF binary of one triangle (about 600 bytes): enough for a renderer to be
+ * made and to hold a context, where the real model takes a second to decode
+ * and upload in the software renderer of the container.
+ */
+function tinyModel(): Buffer {
+  const positions = Buffer.alloc(36);
+  [0, 0, 0, 1, 0, 0, 0, 1, 0].forEach((value, index) => {
+    positions.writeFloatLE(value, index * 4);
+  });
+  const json = Buffer.from(
+    JSON.stringify({
+      asset: { version: "2.0" },
+      scene: 0,
+      scenes: [{ nodes: [0] }],
+      nodes: [{ mesh: 0 }],
+      meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+      accessors: [
+        {
+          bufferView: 0,
+          componentType: 5126,
+          count: 3,
+          type: "VEC3",
+          min: [0, 0, 0],
+          max: [1, 1, 0],
+        },
+      ],
+      bufferViews: [{ buffer: 0, byteLength: 36 }],
+      buffers: [{ byteLength: 36 }],
+    }),
+  );
+  const jsonChunk = Buffer.concat([
+    json,
+    Buffer.alloc((4 - (json.length % 4)) % 4, 0x20),
+  ]);
+  const header = Buffer.alloc(12);
+  header.writeUInt32LE(0x46546c67, 0);
+  header.writeUInt32LE(2, 4);
+  header.writeUInt32LE(12 + 8 + jsonChunk.length + 8 + positions.length, 8);
+  const jsonHeader = Buffer.alloc(8);
+  jsonHeader.writeUInt32LE(jsonChunk.length, 0);
+  jsonHeader.writeUInt32LE(0x4e4f534a, 4);
+  const binHeader = Buffer.alloc(8);
+  binHeader.writeUInt32LE(positions.length, 0);
+  binHeader.writeUInt32LE(0x004e4942, 4);
+  return Buffer.concat([header, jsonHeader, jsonChunk, binHeader, positions]);
+}
+
+function writeStageFolder(
+  withLayer: boolean,
+  model: Buffer = readFileSync(FIXTURE_MODEL),
+): string {
   const folder = mkdtempSync(path.join(tmpdir(), "stage-editor-3d-"));
   const def = readFileSync(REAL_DEF, "utf-8");
   const text = withLayer ? `${def}\n${LAYER_OVER_THE_MODEL}` : def;
@@ -56,10 +107,7 @@ function writeStageFolder(withLayer: boolean): string {
     path.join(folder, "cvs2london.sff"),
     readFileSync(SPRITE_SHEET),
   );
-  writeFileSync(
-    path.join(folder, "cvs2london.glb"),
-    readFileSync(FIXTURE_MODEL),
-  );
+  writeFileSync(path.join(folder, "cvs2london.glb"), model);
   return folder;
 }
 
@@ -148,7 +196,7 @@ test("a 3D stage's model is drawn in the middle at once, its row holds the field
       mask: [page.locator(".app-version")],
     });
 
-    const offsetX = page.locator("input[data-field='model.offsetX']");
+    const offsetX = page.locator("[data-field='model.offsetX'] input");
     await offsetX.fill("3");
     await offsetX.blur();
     await waitForVisualReady(page);
@@ -163,7 +211,7 @@ test("a 3D stage's model is drawn in the middle at once, its row holds the field
   }
 });
 
-test("a 3D stage opens in the frame of a match, its camera moves with the arrow keys, and the free camera is one click away and back", async ({
+test("a 3D stage opens in the frame of a match and its camera moves with the arrow keys", async ({
   page,
 }) => {
   const folder = writeStageFolder(false);
@@ -190,6 +238,27 @@ test("a 3D stage opens in the frame of a match, its camera moves with the arrow 
     await expect(page.locator(".stage-preview__stack")).toHaveScreenshot(
       "model-stage-match-moved.png",
     );
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+// A test of its own (it was the second half of the one above): each opens a
+// stage, and two renderings of the real model in a row took the whole of the
+// 30 seconds of a test when the machine was busy.
+test("the free camera is one click away and back, and Reset gives the frame of a match back", async ({
+  page,
+}) => {
+  const folder = writeStageFolder(false);
+  try {
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/");
+    await openFolder(page, folder);
+    const model = page.locator(".stage-preview__stack .model-preview__canvas");
+    await expect(model).toBeVisible();
+    await waitForVisualReady(page);
+    const opened = await model.screenshot();
 
     await page.getByRole("button", { name: "Free camera" }).click();
     await expect(page.locator("wuik-viewport-3d")).toBeVisible();
@@ -225,7 +294,7 @@ test("an edit of the camera's fields is seen at once in that frame, and a bound 
     const before = await model.screenshot();
 
     // The line of the bound whose field has the focus, at the edge it is.
-    await page.locator('[data-field="cameraBounds.left"]').focus();
+    await page.locator('[data-field="cameraBounds.left"] input').focus();
     const line = page.locator(".stage-preview__bound");
     await expect(line).toBeVisible();
     await expect(line).toHaveAttribute("data-side", "left");
@@ -233,11 +302,11 @@ test("an edit of the camera's fields is seen at once in that frame, and a bound 
     await expect(page.locator(".stage-preview__stack")).toHaveScreenshot(
       "model-stage-bound-left.png",
     );
-    await page.locator('[data-field="cameraBounds.high"]').focus();
+    await page.locator('[data-field="cameraBounds.high"] input').focus();
     await expect(line).toHaveAttribute("data-side", "high");
 
     // The tension widens the view held around the fighters: the frame zooms out.
-    const tension = page.locator('[data-field="bgDef.tension"]');
+    const tension = page.locator('[data-field="bgDef.tension"] input');
     await tension.fill("150");
     await tension.blur();
     await expect(line).toBeHidden();
@@ -273,7 +342,9 @@ test("the 2D layers of a 3D stage are drawn over its model", async ({
 test("ten 3D stages opened in a row leave one renderer holding a WebGL context", async ({
   page,
 }) => {
-  const folder = writeStageFolder(false);
+  // The count of contexts does not depend on the model: a triangle keeps the
+  // ten openings short, so that a busy machine does not run out of the test's time.
+  const folder = writeStageFolder(false, tinyModel());
   try {
     await recordWebglContexts(page);
     await page.setViewportSize({ width: 1440, height: 900 });

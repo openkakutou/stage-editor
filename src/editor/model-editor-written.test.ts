@@ -1,10 +1,11 @@
-// The stage library keeps whether a 3D key was written (stage decision 019):
-// an edit of a key the file lacks must set that flag with the value, or Save
-// is refused ("Written3D.Near = true, not false"). Run through the real module.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { CommandStack } from "@openkakutou/web-ui-kit";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+// The stage library keeps whether a 3D key was written (stage decision 019):
+// an edit of a key the file lacks must set that flag with the value, or Save
+// is refused ("Written3D.Near = true, not false"). Run through the real module.
+import { commitKitField } from "../test-support/kit-fields.ts";
 import {
   loadStage,
   resetWasmBridgeForTests,
@@ -70,7 +71,7 @@ function edit(root: HTMLElement, field: string, value: string): void {
   const input = root.querySelector<HTMLInputElement>(`[data-field="${field}"]`);
   if (!input) throw new Error(`no field ${field}`);
   input.value = value;
-  input.dispatchEvent(new Event("blur"));
+  commitKitField(input);
 }
 
 describe("model editor — the presence flags of the 3D keys", () => {

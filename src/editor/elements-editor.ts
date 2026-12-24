@@ -300,7 +300,11 @@ export function renderElementsEditor(
       { count: String(selected.length) },
     );
   }
-  panel.appendChild(heading);
+  // The title and, for one element, its summary share one line.
+  const head = document.createElement("div");
+  head.className = "elements-editor__head";
+  head.appendChild(heading);
+  panel.appendChild(head);
 
   const deletionStatusEl = document.createElement("p");
   deletionStatusEl.className = "elements-editor__deletion-status";
@@ -479,7 +483,9 @@ export function renderElementsEditor(
       options.animationFrame ?? 0,
       options.onAnimationChange,
     );
-    panel.append(summary, body);
+    summary.title = summary.textContent ?? "";
+    head.append(summary);
+    panel.append(body);
     const controllers = buildControllersList(el, options);
     if (controllers !== null) panel.appendChild(controllers);
   } else {
@@ -585,6 +591,29 @@ function updateSummaryText(
   summary.textContent = parts.join(" · ");
 }
 
+const sectionOpen = new Map<string, boolean>();
+
+/** A `<details>` section of the element's fields; its open state is remembered between rebuilds. */
+function foldedSection(
+  body: HTMLElement,
+  key: string,
+  title: string,
+  openByDefault: boolean,
+): HTMLElement {
+  const details = document.createElement("details");
+  details.className = "elements-editor__section";
+  details.dataset.section = key;
+  details.open = sectionOpen.get(key) ?? openByDefault;
+  details.addEventListener("toggle", () => sectionOpen.set(key, details.open));
+  const summary = document.createElement("summary");
+  summary.textContent = title;
+  const inner = document.createElement("div");
+  inner.className = "elements-editor__section-body";
+  details.append(summary, inner);
+  body.appendChild(details);
+  return inner;
+}
+
 function buildBody(
   body: HTMLElement,
   el: BGElement,
@@ -606,7 +635,37 @@ function buildBody(
     return `elements.${scope}.${field}`;
   }
 
-  body.appendChild(
+  // The fields in folded sections, so that the animation's and the position are
+  // in sight without scrolling; a section keeps the state the user gave it.
+  const general = foldedSection(
+    body,
+    "general",
+    t("elements.sectionGeneral", "General"),
+    el.type !== "anim",
+  );
+  const animation =
+    el.type === "anim"
+      ? foldedSection(
+          body,
+          "animation",
+          t("elements.sectionAnimation", "Animation"),
+          true,
+        )
+      : null;
+  const position = foldedSection(
+    body,
+    "position",
+    t("elements.sectionPosition", "Position"),
+    true,
+  );
+  const drawing = foldedSection(
+    body,
+    "drawing",
+    t("elements.sectionDrawing", "Drawing"),
+    false,
+  );
+
+  general.appendChild(
     buildTextField(
       "name",
       t("elements.nameLabel", "Name"),
@@ -646,15 +705,15 @@ function buildBody(
     apply(newValue);
     onChange(fieldCommand({ oldValue, newValue, apply }));
   });
-  body.appendChild(wrapField(t("elements.typeLabel", "Type"), typeSelect));
+  general.appendChild(wrapField(t("elements.typeLabel", "Type"), typeSelect));
 
   if (el.type === "normal" || el.type === "parallax") {
-    body.appendChild(
+    general.appendChild(
       buildSpritePicker(el, spriteGroups, summary, onChange, spritePicker),
     );
   }
   if (el.type === "anim") {
-    body.appendChild(
+    general.appendChild(
       buildNumericField(
         "actionNumber",
         t("elements.actionNumberLabel", "Action number"),
@@ -666,7 +725,7 @@ function buildBody(
         coalesceKey("actionNumber"),
       ),
     );
-    body.appendChild(
+    (animation ?? general).appendChild(
       buildAnimationEditor({
         stage,
         element: el,
@@ -703,9 +762,11 @@ function buildBody(
     apply(newValue);
     onChange(fieldCommand({ oldValue, newValue, apply }));
   });
-  body.appendChild(wrapField(t("elements.layerLabel", "Layer"), layerSelect));
+  general.appendChild(
+    wrapField(t("elements.layerLabel", "Layer"), layerSelect),
+  );
 
-  body.appendChild(
+  general.appendChild(
     buildNumericField(
       "id",
       t("elements.idLabel", "ID"),
@@ -718,7 +779,7 @@ function buildBody(
     ),
   );
 
-  body.appendChild(
+  position.appendChild(
     buildNumericField(
       "startX",
       t("elements.startXLabel", "Start X"),
@@ -731,7 +792,7 @@ function buildBody(
       coalesceKey("startX"),
     ),
   );
-  body.appendChild(
+  position.appendChild(
     buildNumericField(
       "startY",
       t("elements.startYLabel", "Start Y"),
@@ -746,7 +807,7 @@ function buildBody(
   );
 
   if (el.type === "parallax") {
-    body.appendChild(
+    position.appendChild(
       buildNumericField(
         "deltaX",
         t("elements.parallaxDeltaXLabel", "Parallax delta X"),
@@ -758,7 +819,7 @@ function buildBody(
         coalesceKey("deltaX"),
       ),
     );
-    body.appendChild(
+    position.appendChild(
       buildNumericField(
         "deltaY",
         t("elements.parallaxDeltaYLabel", "Parallax delta Y"),
@@ -772,7 +833,7 @@ function buildBody(
     );
   }
 
-  body.appendChild(
+  drawing.appendChild(
     buildNumericField(
       "tileX",
       t("elements.tileXLabel", "Tile X count"),
@@ -784,7 +845,7 @@ function buildBody(
       coalesceKey("tileX"),
     ),
   );
-  body.appendChild(
+  drawing.appendChild(
     buildNumericField(
       "tileY",
       t("elements.tileYLabel", "Tile Y count"),
@@ -796,7 +857,7 @@ function buildBody(
       coalesceKey("tileY"),
     ),
   );
-  body.appendChild(
+  drawing.appendChild(
     buildNumericField(
       "tileSpacingX",
       t("elements.tileSpacingXLabel", "Tile spacing X"),
@@ -808,7 +869,7 @@ function buildBody(
       coalesceKey("tileSpacingX"),
     ),
   );
-  body.appendChild(
+  drawing.appendChild(
     buildNumericField(
       "tileSpacingY",
       t("elements.tileSpacingYLabel", "Tile spacing Y"),
@@ -904,53 +965,45 @@ function buildNumericField(
   onChange: (command: Command) => void,
   coalesceKey?: string,
 ): HTMLElement {
-  const input = document.createElement("input");
-  input.type = "number";
-  input.step = "any";
-  input.className = "elements-editor__input";
-  input.dataset.field = field;
-  input.value = String(initialValue);
-
-  const errorEl = document.createElement("span");
-  errorEl.className = "elements-editor__field-error";
-  errorEl.hidden = true;
+  // The kit's compact number box, named by its aria-label; a text that is not a
+  // number is an error on the field itself (the kit says it) and changes nothing.
+  const host = document.createElement("wuik-text-input") as HTMLElement & {
+    value: string;
+  };
+  host.setAttribute("type", "number");
+  host.setAttribute("compact", "");
+  host.setAttribute("step", "any");
+  host.setAttribute("aria-label", label);
+  host.setAttribute("value", String(initialValue));
+  host.dataset.field = field;
 
   let currentValue = initialValue;
 
-  input.addEventListener("blur", () => {
-    const value = Number(input.value);
-    if (input.value.trim() === "" || Number.isNaN(value)) {
-      input.classList.add("is-invalid");
-      input.setAttribute("aria-invalid", "true");
-      errorEl.hidden = false;
-      errorEl.textContent = t(
-        "common.numberRequired",
-        "{{label}} must be a number.",
-        { label },
+  host.addEventListener("wuik-change", (event) => {
+    const text = (event as CustomEvent<{ value: string }>).detail.value;
+    const value = Number(text);
+    if (text.trim() === "" || Number.isNaN(value)) {
+      host.setAttribute(
+        "error",
+        t("common.numberRequired", "{{label}} must be a number.", { label }),
       );
       return;
     }
-    input.classList.remove("is-invalid");
-    input.removeAttribute("aria-invalid");
-    errorEl.hidden = true;
+    host.removeAttribute("error");
     const oldValue = currentValue;
     const newValue = value;
     if (newValue === oldValue) return;
     const apply = (v: number) => {
       commit(v);
       currentValue = v;
-      input.value = String(v);
-      input.classList.remove("is-invalid");
-      input.removeAttribute("aria-invalid");
-      errorEl.hidden = true;
+      host.value = String(v);
+      host.removeAttribute("error");
     };
     apply(newValue);
     onChange(fieldCommand({ oldValue, newValue, apply, coalesceKey }));
   });
 
-  const wrapper = wrapField(label, input);
-  wrapper.appendChild(errorEl);
-  return wrapper;
+  return wrapField(label, host);
 }
 
 /** The element's sprite as a thumbnail, its numbers and a button that opens the picker. */
@@ -1256,19 +1309,14 @@ function buildBatchOffsetControl(
   const container = document.createElement("div");
   container.className = "elements-editor__batch-control";
 
-  const deltaXInput = document.createElement("input");
-  deltaXInput.type = "number";
-  deltaXInput.step = "any";
-  deltaXInput.className = "elements-editor__input";
-  deltaXInput.dataset.field = "batch-delta-x";
-  deltaXInput.value = "0";
-
-  const deltaYInput = document.createElement("input");
-  deltaYInput.type = "number";
-  deltaYInput.step = "any";
-  deltaYInput.className = "elements-editor__input";
-  deltaYInput.dataset.field = "batch-delta-y";
-  deltaYInput.value = "0";
+  const deltaXInput = batchNumberBox(
+    "batch-delta-x",
+    t("elements.batch.offsetXLabel", "Position offset X"),
+  );
+  const deltaYInput = batchNumberBox(
+    "batch-delta-y",
+    t("elements.batch.offsetYLabel", "Position offset Y"),
+  );
 
   const applyButton = document.createElement("wuik-button");
   applyButton.setAttribute("variant", "secondary");
@@ -1287,8 +1335,8 @@ function buildBatchOffsetControl(
       (deltaX !== 0 || deltaY !== 0);
     applyButton.toggleAttribute("disabled", !hasRealValue);
   }
-  deltaXInput.addEventListener("input", refreshApplyDisabled);
-  deltaYInput.addEventListener("input", refreshApplyDisabled);
+  deltaXInput.addEventListener("wuik-input", refreshApplyDisabled);
+  deltaYInput.addEventListener("wuik-input", refreshApplyDisabled);
   refreshApplyDisabled();
 
   applyButton.addEventListener("click", () => {
@@ -1307,6 +1355,23 @@ function buildBatchOffsetControl(
     applyButton,
   );
   return container;
+}
+
+/** A compact number box of the batch toolbar (value 0), named by its aria-label. */
+function batchNumberBox(
+  field: string,
+  label: string,
+): HTMLElement & { value: string } {
+  const host = document.createElement("wuik-text-input") as HTMLElement & {
+    value: string;
+  };
+  host.setAttribute("type", "number");
+  host.setAttribute("compact", "");
+  host.setAttribute("step", "any");
+  host.setAttribute("aria-label", label);
+  host.setAttribute("value", "0");
+  host.dataset.field = field;
+  return host;
 }
 
 function buildBatchSpriteControl(

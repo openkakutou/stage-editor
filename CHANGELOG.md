@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-24
+
+### Changed
+
+- The number boxes and selects of the frame's fields, the Element panel (position, ID, batch offsets), the Stage tab and the 3D model fields are the kit's: compact number boxes named by their label, selects and checkboxes, with the kit's own error and hint. web-ui-kit 0.28.
+- The Element panel is a title and its summary on one line, then folded sections (General, Animation, Position, Drawing), so that the animation's fields and the position are in sight at 1440 x 900 without scrolling; a section keeps the state the user gave it. The strip's keys are in a help hint, not a cut line.
+- The rows of controllers are cut with an ellipsis and a tooltip where they do not fit (the kit's `truncate`), the empty message of the stage is the kit's empty state, and the focus is given to a row or a field with the kit's `focus()`.
+- A sprite number of exactly -1 shows nothing, any other negative one is read as the 16-bit number it wraps to, as Ikemen GO does (`stage` v0.35.1).
+
+### Fixed
+
+- The two 3D visual tests that failed when the machine was busy: the one that opened ten stages now opens them with a model of one triangle (what it counts is the contexts, not the picture), and the one that did the match camera and the free camera in a single test is two.
+
+### Added
+
+- The accessibility tree of the first screen, the layers with an animation, the folded strip, each tab, the sprite picker and the question about unsaved changes is kept as a test (`tests/visual/aria-tree.spec.ts`).
+
 ## [0.19.0] - 2026-12-24
 
 ### Added
@@ -187,7 +204,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The app now uses the shared OpenKakutou design system for its layout and visual style, and can load and save a stage file (background, camera, and layer data) through the underlying stage library — the on-screen file loading, editing, and save screens themselves come in later updates.
 
-[Unreleased]: https://github.com/openkakutou/stage-editor/compare/v0.19.0...HEAD
+[Unreleased]: https://github.com/openkakutou/stage-editor/compare/v0.20.0...HEAD
+[0.20.0]: https://github.com/openkakutou/stage-editor/compare/v0.19.0...v0.20.0
 [0.19.0]: https://github.com/openkakutou/stage-editor/compare/v0.18.0...v0.19.0
 [0.18.0]: https://github.com/openkakutou/stage-editor/compare/v0.17.0...v0.18.0
 [0.17.0]: https://github.com/openkakutou/stage-editor/compare/v0.16.0...v0.17.0

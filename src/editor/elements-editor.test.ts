@@ -31,6 +31,20 @@ function typeInto(
   );
   if (!input) throw new Error(`no ${field} field`);
   input.value = value;
+  if (input.localName === "wuik-text-input") {
+    // A kit field says what happens to it with its own events: typing is
+    // `wuik-input`, leaving the field is `wuik-change`.
+    const detail = { value };
+    input.dispatchEvent(
+      new CustomEvent("wuik-input", { detail, bubbles: true }),
+    );
+    if (event !== "input") {
+      input.dispatchEvent(
+        new CustomEvent("wuik-change", { detail, bubbles: true }),
+      );
+    }
+    return;
+  }
   input.dispatchEvent(new Event(event));
 }
 

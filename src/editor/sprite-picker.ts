@@ -259,7 +259,7 @@ export function createSpritePicker(options: SpritePickerOptions): SpritePicker {
 
   function focusSearch(): void {
     const field = body.querySelector<HTMLElement>(".sprite-picker__search");
-    field?.shadowRoot?.querySelector("input")?.focus();
+    field?.focus();
   }
 
   function pick(choice: SpriteChoice | null): void {

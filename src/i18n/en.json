@@ -128,7 +128,11 @@
     "selectHint": "Select an element in the list, or click it on the stage, to edit its fields. Select several to edit them together.",
     "deletedControllersNote": "{{count}} BG controller entries still name the removed id {{ids}}; they now name no element.",
     "idLabel": "ID",
-    "controllersHeading": "Controllers"
+    "controllersHeading": "Controllers",
+    "sectionGeneral": "General",
+    "sectionAnimation": "Animation",
+    "sectionPosition": "Position",
+    "sectionDrawing": "Drawing"
   },
   "model": {
     "modelPlacementHeading": "3D Model Placement",
@@ -363,7 +367,6 @@
     "noSheetHint": "Load a sprite sheet to assign a sprite here."
   },
   "animation": {
-    "heading": "Animation {{number}}",
     "sharedWith": "Also played by {{names}}: an edit here changes them too.",
     "missingHeading": "Action {{number}} does not exist",
     "missing": "No [Begin Action {{number}}] block holds this element's frames: it shows nothing.",
@@ -384,7 +387,7 @@
     "frameN": "frame {{n}}",
     "play": "Play alone",
     "stop": "Stop",
-    "frameOf": "Frame {{n}} of {{count}}",
+    "frameOf": "Animation {{number}} · frame {{n}} of {{count}}",
     "blendNone": "None",
     "blendAdd": "Add",
     "blendAdd1": "Add, half",
@@ -401,6 +404,7 @@
     "stripAdd": "Add a frame after the chosen one",
     "stripCell": "Frame {{n}}, {{time}} ticks",
     "loopMark": "The loop starts here",
-    "stripHelp": "Arrows choose, Alt+arrows move, Delete removes. Alt+drag on the stage moves the frame's offset."
+    "stripHelp": "Arrows choose, Alt+arrows move, Delete removes. Alt+drag on the stage moves the frame's offset.",
+    "stripHelpLabel": "Help: frames"
   }
 }
