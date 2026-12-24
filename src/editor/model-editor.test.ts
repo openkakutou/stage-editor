@@ -906,3 +906,39 @@ describe("renderModelEditor — the 3D fields belong to a stage with a model (de
     expect(root.querySelector(".model-editor__needs-model")).not.toBeNull();
   });
 });
+
+describe("renderModelEditor — the size of the model (when the rule that placed it is wrong)", () => {
+  function withModel() {
+    const data = stage({
+      model: model({ scaleX: 0.02, scaleY: 0.02, scaleZ: 0.02 }),
+    });
+    const mounted = mount(data, {
+      modelBytes: new Uint8Array([1]),
+      environmentBytes: null,
+    });
+    return { data, ...mounted };
+  }
+  const slider = (root: HTMLElement) =>
+    root.querySelector('[data-field="model.size"]') as HTMLElement;
+  const send = (root: HTMLElement, type: string, value: number) =>
+    slider(root).dispatchEvent(
+      new CustomEvent(type, { detail: { value }, bubbles: true }),
+    );
+
+  it("scales the three axes together as it moves, 10 steps to double or halve it, and is one undo step once let go", () => {
+    const { root, data, history } = withModel();
+
+    send(root, "wuik-input", 5);
+    send(root, "wuik-input", 10);
+    expect(history.canUndo).toBe(false);
+    send(root, "wuik-change", 10);
+
+    expect([data.model.scaleX, data.model.scaleY, data.model.scaleZ]).toEqual([
+      0.04, 0.04, 0.04,
+    ]);
+    expect(data.written3D.modelScale).toBe(true);
+    history.undo();
+    expect(data.model.scaleX).toBe(0.02);
+    expect(history.canUndo).toBe(false);
+  });
+});

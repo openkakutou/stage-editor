@@ -190,7 +190,8 @@
     "modelReadError": "The 3D model file \"{{fileName}}\" could not be read: {{message}}",
     "environmentNotFound": "The referenced lighting file \"{{referencedName}}\" was not found in the loaded folder.",
     "environmentAmbiguous": "Multiple files named \"{{referencedName}}\" were found in the loaded folder — could not tell which one to use for lighting.",
-    "environmentReadError": "The lighting file \"{{fileName}}\" could not be read: {{message}}"
+    "environmentReadError": "The lighting file \"{{fileName}}\" could not be read: {{message}}",
+    "sizeLabel": "Size"
   },
   "actions": {
     "undo": "Undo",

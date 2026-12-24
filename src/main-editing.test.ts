@@ -9,7 +9,6 @@ import {
 import { renderApp } from "./main.ts";
 import {
   blankStageButton,
-  openSubwayForMove,
   testBridgeOptions,
   undoButton,
 } from "./test-support/main-harness.ts";
@@ -22,8 +21,19 @@ vi.mock("./viewer/canvas-draw.ts", () => ({
 }));
 
 describe("renderApp — moving the selected elements on the stage (backlog item 022)", () => {
-  async function openSubwaySelectingFirst() {
-    const root = await openSubwayForMove();
+  /**
+   * A stage made from nothing with one layer, selected: the moves are wired in
+   * the app (the stage's keys, the history, the unsaved mark), not in a folder
+   * read, so no stage is opened from disk (that took 2.5 s a test).
+   */
+  function blankStageSelectingOneLayer() {
+    resetStageDocumentForTests();
+    resetCommandStackForTests();
+    const root = document.createElement("div");
+    document.body.appendChild(root);
+    renderApp(root, "0.1.0", { bridgeOptions: testBridgeOptions });
+    blankStageButton(root).click();
+    root.querySelector<HTMLElement>('[data-action="add-element"]')?.click();
     const row = root.querySelector<HTMLElement>(
       "wuik-list-row[data-element-index]",
     );
@@ -37,8 +47,8 @@ describe("renderApp — moving the selected elements on the stage (backlog item 
 
   const first = () => getStageDocument()?.stage.elements?.[0];
 
-  it("moves the selected element by 1 unit with an arrow key and by 10 with Shift", async () => {
-    const { stack } = await openSubwaySelectingFirst();
+  it("moves the selected element by 1 unit with an arrow key and by 10 with Shift", () => {
+    const { stack } = blankStageSelectingOneLayer();
     const startX = first()?.startX ?? 0;
     const startY = first()?.startY ?? 0;
 
@@ -57,8 +67,8 @@ describe("renderApp — moving the selected elements on the stage (backlog item 
     expect(first()?.startY).toBe(startY + 10);
   });
 
-  it("makes each move one undo step, and undo puts the element back", async () => {
-    const { root, stack } = await openSubwaySelectingFirst();
+  it("makes each move one undo step, and undo puts the element back", () => {
+    const { root, stack } = blankStageSelectingOneLayer();
     const startX = first()?.startX ?? 0;
     const startY = first()?.startY ?? 0;
     stack.dispatchEvent(

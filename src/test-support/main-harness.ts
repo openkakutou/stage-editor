@@ -3,7 +3,6 @@ import path from "node:path";
 import { beforeEach, vi } from "vitest";
 import { resetCommandStackForTests } from "../document/command-stack-store.ts";
 import { resetStageDocumentForTests } from "../document/stage-document-store.ts";
-import { renderApp } from "../main.ts";
 import { appShortcutManager } from "../shortcuts/app-shortcut-manager.ts";
 import type { WasmBridgeOptions } from "../wasm/bridge.ts";
 
@@ -143,34 +142,4 @@ export function beforeEachResets(): void {
     }
     globalThis.localStorage.clear();
   });
-}
-
-export async function openSubwayForMove(): Promise<HTMLElement> {
-  const def = readFileSync(
-    path.resolve(
-      import.meta.dirname,
-      "..",
-      "wasm",
-      "testdata",
-      "real-stages",
-      "dengeki-subway.def",
-    ),
-    "utf-8",
-  );
-  resetStageDocumentForTests();
-  resetCommandStackForTests();
-  const root = document.createElement("div");
-  document.body.appendChild(root);
-  renderApp(root, "0.1.0", { bridgeOptions: testBridgeOptions });
-  await selectFolder(root, [
-    withRelativePath(
-      new File([def], "dengeki-subway.def"),
-      "a/dengeki-subway.def",
-    ),
-    withRelativePath(
-      new File(["sff"], "Dengeki_Subway.sff"),
-      "a/Dengeki_Subway.sff",
-    ),
-  ]);
-  return root;
 }

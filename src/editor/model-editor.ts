@@ -333,6 +333,7 @@ function buildModelPanel(
         }),
       );
     }
+    panel.appendChild(buildSizeSlider(stage, session, callbacks));
     fields.appendChild(
       buildNumericField({
         field: "model.environmentIntensity",
@@ -817,4 +818,66 @@ function buildNumericField(options: NumericFieldOptions): HTMLElement {
   });
 
   return wrapper;
+}
+
+/** Steps of the size slider to double or halve the model's size. */
+const SIZE_STEPS_PER_DOUBLE = 10;
+
+/**
+ * The model's size as one slider, the three scales together, for a model whose
+ * size the rule that placed it got wrong: it moves the picture as it moves, and
+ * is one undo step once let go.
+ */
+function buildSizeSlider(
+  stage: StageData,
+  session: ModelSession,
+  callbacks: PanelCallbacks,
+): HTMLElement {
+  const slider = document.createElement("wuik-slider");
+  slider.dataset.field = "model.size";
+  slider.className = "model-editor__size";
+  slider.setAttribute("label", t("model.sizeLabel", "Size"));
+  slider.setAttribute("min", String(-2 * SIZE_STEPS_PER_DOUBLE));
+  slider.setAttribute("max", String(2 * SIZE_STEPS_PER_DOUBLE));
+  slider.setAttribute("step", "1");
+  slider.setAttribute("value", "0");
+  const read = (): ModelNumbers => readNumbers(stage);
+  let before: ModelNumbers | null = null;
+  const sizeAt = (step: number): ModelNumbers => {
+    const start = before ?? read();
+    const factor = 2 ** (step / SIZE_STEPS_PER_DOUBLE);
+    const scale = start.scale.map((value) => round6(value * factor));
+    return {
+      ...start,
+      scale: scale as [number, number, number],
+      written: { ...start.written, section: true, scale: true },
+    };
+  };
+  slider.addEventListener("wuik-input", (event) => {
+    before ??= read();
+    const step = Number((event as CustomEvent<{ value: number }>).detail.value);
+    writeNumbers(stage, sizeAt(step));
+    session.updateTransform();
+  });
+  slider.addEventListener("wuik-change", (event) => {
+    const start = before;
+    if (start === null) return;
+    const step = Number((event as CustomEvent<{ value: number }>).detail.value);
+    const after = sizeAt(step);
+    before = null;
+    const apply = (numbers: ModelNumbers): void => {
+      writeNumbers(stage, numbers);
+      session.updateTransform();
+      callbacks.rerender();
+    };
+    apply(after);
+    callbacks.onChange(
+      fieldCommand({ oldValue: start, newValue: after, apply }),
+    );
+  });
+  return slider;
+}
+
+function round6(value: number): number {
+  return Math.round(value * 1e6) / 1e6;
 }

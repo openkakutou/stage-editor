@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-24
+
+### Added
+
+- A model given to a stage is sized as the authors of the collection sized theirs. In the 30 stages with a model of ikemen-quick-versus (read, not run), a fighter 100 of 240 tall stands 0.022 of the width of the model's largest flat area, in the model's units (median); the rule gives London 0.0157 where its author chose 0.0141, and is within a factor 2 of the author's scale for 16 of the 30, within 3 for 21 (the worst is 81). The floor is the level with the most flat area; the model's origin stays at the fighters' feet, which is where the floor lies, within 5% of the model's height, for 25 of the 30. A model with no flat area keeps the old fit to the camera's travel.
+- A "Size" slider in the model's fields (10 steps double or halve the three scales together, one undo step once let go), for a model whose size the rule got wrong.
+
+### Changed
+
+- The tests of the moves of a layer by the keys make a stage from nothing instead of opening one from a folder (about 1.3 s instead of 3.5 s each under load).
+
 ## [0.23.0] - 2026-12-24
 
 ### Fixed
@@ -256,7 +267,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The app now uses the shared OpenKakutou design system for its layout and visual style, and can load and save a stage file (background, camera, and layer data) through the underlying stage library — the on-screen file loading, editing, and save screens themselves come in later updates.
 
-[Unreleased]: https://github.com/openkakutou/stage-editor/compare/v0.23.0...HEAD
+[Unreleased]: https://github.com/openkakutou/stage-editor/compare/v0.24.0...HEAD
+[0.24.0]: https://github.com/openkakutou/stage-editor/compare/v0.23.0...v0.24.0
 [0.23.0]: https://github.com/openkakutou/stage-editor/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/openkakutou/stage-editor/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/openkakutou/stage-editor/compare/v0.20.0...v0.21.0

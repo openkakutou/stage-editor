@@ -190,7 +190,8 @@
     "modelReadError": "Le fichier de modèle 3D « {{fileName}} » n'a pas pu être lu : {{message}}",
     "environmentNotFound": "Le fichier d'éclairage référencé « {{referencedName}} » est introuvable dans le dossier chargé.",
     "environmentAmbiguous": "Plusieurs fichiers nommés « {{referencedName}} » ont été trouvés dans le dossier chargé — impossible de déterminer lequel utiliser pour l'éclairage.",
-    "environmentReadError": "Le fichier d'éclairage « {{fileName}} » n'a pas pu être lu : {{message}}"
+    "environmentReadError": "Le fichier d'éclairage « {{fileName}} » n'a pas pu être lu : {{message}}",
+    "sizeLabel": "Taille"
   },
   "actions": {
     "undo": "Annuler",
