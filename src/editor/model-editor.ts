@@ -18,8 +18,10 @@
 // `do()`: both are written to be a no-op for a state already in effect.
 //
 // Per decision 004: Offset/Scale/Environment Intensity are hidden entirely
-// until a model is assigned, while Camera/Scaling/PlayerStartZ stay visible
-// regardless (point 3); removing a file clears only its own reference, never
+// until a model is assigned; Camera/Scaling/PlayerStartZ are offered only on a
+// stage that names a model (decision 017, which replaces the second half of
+// point 3: the library does not write them for a stage with no model);
+// removing a file clears only its own reference, never
 // the placement/scale fields (point 3); YShift is edited but never applied to
 // the preview (point 6); Scaling and PlayerStartZ never trigger a preview
 // update (point 7). Point 2 (the files re-selected every session) no longer
@@ -72,13 +74,34 @@ export function renderModelEditor(
 
   container.appendChild(buildModelPanel(stage, callbacks));
   container.appendChild(buildEnvironmentPanel(stage, callbacks));
-  container.appendChild(
-    buildCameraPanel(stage.bgDef, stage.written3D, callbacks),
-  );
-  container.appendChild(buildScalingPanel(stage.scaling, callbacks));
-  container.appendChild(buildPlayerStartZPanel(stage.playerStartZ, callbacks));
+  if (stage.bgDef.modelFile === "") {
+    container.appendChild(buildNeedsModelHint());
+  } else {
+    container.appendChild(
+      buildCameraPanel(stage.bgDef, stage.written3D, callbacks),
+    );
+    container.appendChild(buildScalingPanel(stage.scaling, callbacks));
+    container.appendChild(
+      buildPlayerStartZPanel(stage.playerStartZ, callbacks),
+    );
+  }
 
   root.appendChild(container);
+}
+
+/**
+ * The 3D camera, the perspective scaling and the players' depth are written
+ * for a model stage only: the stage library leaves them out of a stage with no
+ * model, and refuses to save an edit of them. One line says how to get them.
+ */
+function buildNeedsModelHint(): HTMLElement {
+  const hint = document.createElement("p");
+  hint.className = "model-editor__needs-model";
+  hint.textContent = t(
+    "model.needsModelHint",
+    "The 3D camera, perspective scaling and player depth belong to a 3D stage. Add a model above to make this one a 3D stage.",
+  );
+  return hint;
 }
 
 interface PanelCallbacks {

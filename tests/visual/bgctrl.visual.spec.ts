@@ -58,7 +58,7 @@ async function open(page: Page, folder: string): Promise<void> {
   await page.getByRole("tab", { name: "Controllers" }).click();
 }
 
-test("the list is one Tab stop, the arrow keys move in it, and Tab goes on to the fields", async ({
+test("the list is one Tab stop, the arrow keys move in it, and Tab goes on to the fields in the right column", async ({
   page,
 }) => {
   const folder = writeStageFolder();
@@ -69,6 +69,7 @@ test("the list is one Tab stop, the arrow keys move in it, and Tab goes on to th
 
     // From the last action that is on (the others wait for a selection), one Tab enters the list...
     await page.getByRole("button", { name: "Add group" }).focus();
+    await page.keyboard.press("Tab"); // the filter
     await page.keyboard.press("Tab");
     const firstRow = rows.nth(0).locator("button");
     await expect(firstRow).toBeFocused();
@@ -83,14 +84,16 @@ test("the list is one Tab stop, the arrow keys move in it, and Tab goes on to th
     await page.keyboard.press("End");
     await expect(rows.nth(2)).toHaveAttribute("selected", "");
 
-    // ...and one Tab leaves it for the controller's fields.
-    await page.keyboard.press("Tab");
-    await expect(page.locator('[data-field="bgctrl-type"]')).toBeFocused();
+    // ...and Tab leaves it, through the stage's own controls, for the
+    // controller's fields in the right column.
+    const type = page.locator('.workspace__fields [data-field="bgctrl-type"]');
+    for (let presses = 0; presses < 6; presses += 1) {
+      if (await type.evaluate((el) => el === document.activeElement)) break;
+      await page.keyboard.press("Tab");
+    }
+    await expect(type).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(page.locator('[data-field="bgctrl-time"]')).toBeFocused();
-    await page.keyboard.press("Shift+Tab");
-    await page.keyboard.press("Shift+Tab");
-    await expect(rows.nth(2).locator("button")).toBeFocused();
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
@@ -206,4 +209,80 @@ test("the panel with a controller selected, and the elements it acts on outlined
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
+});
+
+test("the form is in the right column, with the stage in sight while a value is edited, at 1440 and 1024", async ({
+  page,
+}) => {
+  const folder = writeStageFolder();
+  try {
+    await open(page, folder);
+    await page.locator(".bgctrl-editor__list wuik-list-row").nth(1).click();
+
+    await expect(
+      page.locator('.workspace__fields [data-field="bgctrl-type"]'),
+    ).toBeVisible();
+    await expect(
+      page.locator('.workspace__side [data-field="bgctrl-type"]'),
+    ).toHaveCount(0);
+    await expect(page.locator(".stage-preview__canvas")).toBeInViewport();
+
+    // At 1024 the three columns stay: the form is still beside the stage.
+    await page.setViewportSize({ width: 1024, height: 768 });
+    const x = page.locator('[data-field="bgctrl-param-x"]');
+    await x.focus();
+    await expect(page.locator(".stage-preview__canvas")).toBeInViewport();
+    await expect(x).toBeInViewport();
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});
+
+for (const [locale, names] of [
+  ["en-US", ["Layers", "Controllers", "Stage", "3D", "Keys"]],
+  ["fr-FR", ["Couches", "Contrôleurs", "Stage", "3D", "Touches"]],
+] as const) {
+  test(`every section is reachable without a sideways scroll at 1440 px in ${locale}`, async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      locale,
+      viewport: { width: 1440, height: 900 },
+    });
+    const page = await context.newPage();
+    await page.goto("/");
+    await page.locator('[data-action="new-stage-blank"]').click();
+    for (const name of names) {
+      await expect(page.getByRole("tab", { name })).toBeInViewport({
+        ratio: 1,
+      });
+    }
+    const overflow = await page.evaluate(() => {
+      const strip = document
+        .querySelector("wuik-tabs")
+        ?.shadowRoot?.querySelector('[role="tablist"]');
+      return strip ? strip.scrollWidth - strip.clientWidth : -1;
+    });
+    expect(overflow).toBeLessThanOrEqual(0);
+    await context.close();
+  });
+}
+
+test("a stage with no model says how to get the 3D fields, and offers them once it has one", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await page.locator('[data-action="new-stage-blank"]').click();
+  await page.getByRole("tab", { name: "3D" }).click();
+
+  await expect(page.locator(".model-editor__needs-model")).toBeVisible();
+  await expect(page.locator('[data-field="bgDef.near"]')).toHaveCount(0);
+
+  await page
+    .locator(".model-editor__model wuik-file-drop-zone input[type='file']")
+    .setInputFiles(path.join(here, "fixtures", "cvs2london.glb"));
+
+  await expect(page.locator('[data-field="bgDef.near"]')).toBeVisible();
+  await expect(page.locator(".model-editor__needs-model")).toHaveCount(0);
 });

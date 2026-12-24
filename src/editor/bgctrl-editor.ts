@@ -12,7 +12,7 @@
 // (applying a state already in effect does nothing, as `CommandStack.push`
 // calls `do()` after the edit was made). The stage library then changes only
 // the lines an edit touches (stage decision 019).
-import type { Command } from "@openkakutou/web-ui-kit";
+import { type Command, attachListNavigation } from "@openkakutou/web-ui-kit";
 import { onLocaleChange, t } from "../i18n/i18n.ts";
 import type { BGCtrl, BGCtrlDef, BGElement, StageData } from "../wasm/types.ts";
 import {
@@ -32,6 +32,14 @@ import {
   setParam,
   validateParam,
 } from "./bgctrl-model.ts";
+import {
+  compactNames,
+  describeController,
+  describeGroup,
+} from "./bgctrl-summary.ts";
+
+/** More groups than this start folded. */
+const FOLD_ABOVE = 8;
 
 export interface BgCtrlEditorOptions {
   /** Called with the undo/redo step of every edit, after it was applied. */
@@ -71,29 +79,13 @@ function actionButton(action: string): HTMLElement {
   return button;
 }
 
-function innerButton(row: HTMLElement): HTMLButtonElement | null {
-  return row.shadowRoot?.querySelector("button") ?? null;
-}
-
-function groupLabel(group: BGCtrlDef, index: number): string {
-  const name =
-    group.name === ""
-      ? t("bgctrl.groupNumber", "Group {{n}}", { n: String(index + 1) })
-      : group.name;
-  const count = (group.controllers ?? []).length;
-  return t("bgctrl.groupRow", "{{name}} · {{count}} controllers", {
-    name,
-    count: String(count),
-  });
-}
-
-export function controllerLabel(controller: BGCtrl): string {
-  const time = formatTime(controller);
-  if (time === "") return controller.type;
-  return t("bgctrl.controllerRow", "{{type}} · time {{time}}", {
-    type: controller.type,
-    time,
-  });
+/** The text of a controller's row (what it does, to what, when), as the elements list shows it: for the buttons of an element's own list of controllers. */
+export function controllerLabel(
+  controller: BGCtrl,
+  group: BGCtrlDef,
+  elements: readonly BGElement[],
+): string {
+  return describeController(controller, group, elements).text;
 }
 
 function paramLabel(spec: ParamSpec): string {
@@ -109,12 +101,17 @@ function paramLabel(spec: ParamSpec): string {
 
 export function renderBgCtrlEditor(
   root: HTMLElement,
+  formRoot: HTMLElement,
   stage: StageData,
   options: BgCtrlEditorOptions,
 ): BgCtrlEditorHandle {
   root.replaceChildren();
+  formRoot.replaceChildren();
   let selection: Selection | null = null;
-  let cursorRow = 0;
+  /** The groups shown open; with many groups they start folded. */
+  const open = new Set<number>();
+  let opened = false;
+  let filter = "";
 
   function defs(): BGCtrlDef[] {
     if (!stage.bgCtrlDefs) stage.bgCtrlDefs = [];
@@ -135,6 +132,10 @@ export function renderBgCtrlEditor(
   const moveDown = actionButton("move-bgctrl-down");
   actions.append(addGroup, addController, duplicate, remove, moveUp, moveDown);
 
+  const search = document.createElement("wuik-text-input");
+  search.className = "bgctrl-editor__search";
+  search.setAttribute("type", "search");
+  search.dataset.field = "bgctrl-filter";
   const list = document.createElement("div");
   list.className = "bgctrl-editor__list";
   list.setAttribute("role", "group");
@@ -142,9 +143,12 @@ export function renderBgCtrlEditor(
   empty.className = "bgctrl-editor__empty";
   const form = document.createElement("div");
   form.className = "bgctrl-editor__form";
-  root.append(actions, list, empty, form);
+  root.append(actions, search, list, empty);
+  formRoot.append(form);
 
-  let rows: { element: HTMLElement; place: Selection }[] = [];
+  let rows: { element: HTMLElement; place: Selection; haystack: string }[] = [];
+  /** The hidden part of the list that holds a group's controllers, to fold and filter. */
+  let bodies: HTMLElement[] = [];
 
   function currentGroup(): BGCtrlDef | null {
     if (selection === null) return null;
@@ -197,6 +201,8 @@ export function renderBgCtrlEditor(
     mutate();
     const result = clone(stage.bgCtrlDefs);
     selection = after;
+    // A field edit: the rows say what changed (a structural edit builds them again).
+    if (coalesceKey !== undefined) refreshRows();
     options.onChange({
       do: () => restore(result, after),
       undo: () => restore(before, selectionBefore),
@@ -207,65 +213,126 @@ export function renderBgCtrlEditor(
   function buildRows(): void {
     list.replaceChildren();
     rows = [];
-    defs().forEach((group, groupIndex) => {
+    bodies = [];
+    const groups = defs();
+    if (!opened) {
+      opened = true;
+      if (groups.length <= FOLD_ABOVE)
+        groups.forEach((_, index) => open.add(index));
+    }
+    groups.forEach((group, groupIndex) => {
       const place: Selection = { group: groupIndex, controller: null };
-      rows.push({
-        element: makeRow(place, groupLabel(group, groupIndex), false),
-        place,
-      });
-      (group.controllers ?? []).forEach((controller, controllerIndex) => {
-        const controllerPlace: Selection = {
-          group: groupIndex,
-          controller: controllerIndex,
-        };
-        rows.push({
-          element: makeRow(controllerPlace, controllerLabel(controller), true),
-          place: controllerPlace,
-        });
-      });
+      const header = makeRow(place, describeGroup(group, groupIndex), true);
+      const body = document.createElement("div");
+      body.className = "bgctrl-editor__group";
+      bodies.push(body);
+      const names = (group.controllers ?? []).map(
+        (controller, controllerIndex) => {
+          const controllerPlace: Selection = {
+            group: groupIndex,
+            controller: controllerIndex,
+          };
+          const description = describeController(controller, group, elements());
+          const row = makeRow(controllerPlace, description.text, false);
+          row.title = description.full;
+          body.appendChild(row);
+          const haystack =
+            `${description.full} ${controller.type}`.toLowerCase();
+          rows.push({ element: row, place: controllerPlace, haystack });
+          return haystack;
+        },
+      );
+      const groupHaystack = `${group.name} ${names.join(" ")}`.toLowerCase();
+      rows.push({ element: header, place, haystack: groupHaystack });
+      list.append(header, body);
     });
-    for (const row of rows) list.appendChild(row.element);
-    empty.hidden = rows.length > 0;
+    empty.hidden = groups.length > 0;
     empty.textContent = t(
       "bgctrl.empty",
       "No controller yet: Add group, then Add controller, to make the stage move.",
     );
+    applyFilterAndFolds();
   }
 
   function makeRow(
     place: Selection,
     text: string,
-    nested: boolean,
+    header: boolean,
   ): HTMLElement {
     const row = document.createElement("wuik-list-row");
     row.dataset.bgctrlGroup = String(place.group);
     if (place.controller !== null) {
       row.dataset.bgctrlController = String(place.controller);
     }
-    row.classList.toggle("bgctrl-editor__row--nested", nested);
+    row.classList.toggle("bgctrl-editor__row--nested", !header);
+    if (header) {
+      row.setAttribute("expandable", "");
+      row.setAttribute("heading-level", "3");
+      row.toggleAttribute("expanded", open.has(place.group));
+      row.addEventListener("wuik-toggle", (event) => {
+        const expanded = (event as CustomEvent<{ expanded: boolean }>).detail
+          .expanded;
+        if (expanded) open.add(place.group);
+        else open.delete(place.group);
+        applyFilterAndFolds();
+      });
+    }
     row.textContent = text;
     row.addEventListener("click", () => choose(place));
     return row;
   }
 
+  /** The filter keeps the groups and controllers whose text (names of the elements, type) has it, and opens them; else the folds say. */
+  function applyFilterAndFolds(): void {
+    const needle = filter.trim().toLowerCase();
+    let shown = 0;
+    defs().forEach((_, groupIndex) => {
+      const header = rows.find(
+        (row) =>
+          row.place.group === groupIndex && row.place.controller === null,
+      );
+      const members = rows.filter(
+        (row) =>
+          row.place.group === groupIndex && row.place.controller !== null,
+      );
+      const body = bodies[groupIndex];
+      if (!header || !body) return;
+      if (needle === "") {
+        header.element.hidden = false;
+        for (const member of members) member.element.hidden = false;
+        body.hidden = !open.has(groupIndex);
+        header.element.toggleAttribute("expanded", open.has(groupIndex));
+        shown += 1;
+        return;
+      }
+      let any = false;
+      for (const member of members) {
+        const match = member.haystack.includes(needle);
+        member.element.hidden = !match;
+        any = any || match;
+      }
+      const groupMatch =
+        header.haystack.includes(needle) && members.length === 0;
+      header.element.hidden = !(any || groupMatch);
+      body.hidden = false;
+      header.element.toggleAttribute("expanded", any);
+      if (any || groupMatch) shown += 1;
+    });
+    noMatch.hidden = needle === "" || shown > 0;
+  }
+
+  const noMatch = document.createElement("p");
+  noMatch.className = "bgctrl-editor__empty";
+  noMatch.hidden = true;
+  root.appendChild(noMatch);
+
   function paintRows(): void {
-    const stop = tabStopIndex();
-    rows.forEach((row, index) => {
+    for (const row of rows) {
       row.element.toggleAttribute(
         "selected",
         sameSelection(selection, row.place),
       );
-      const button = innerButton(row.element);
-      if (button) button.tabIndex = index === stop ? 0 : -1;
-    });
-  }
-
-  function tabStopIndex(): number {
-    const selected = rows.findIndex((row) =>
-      sameSelection(selection, row.place),
-    );
-    if (selected !== -1) return selected;
-    return Math.min(cursorRow, Math.max(rows.length - 1, 0));
+    }
   }
 
   function paintActions(): void {
@@ -287,40 +354,44 @@ export function renderBgCtrlEditor(
     remove.textContent = t("bgctrl.remove", "Remove");
     moveUp.textContent = t("bgctrl.moveUp", "Move up");
     moveDown.textContent = t("bgctrl.moveDown", "Move down");
-  }
-
-  function focusRow(index: number): void {
-    const row = rows[index];
-    const button = row ? innerButton(row.element) : null;
-    button?.focus();
+    search.setAttribute(
+      "label",
+      t("bgctrl.filterLabel", "Filter by element or type"),
+    );
+    noMatch.textContent = t("bgctrl.filterNone", "No controller matches.");
   }
 
   function choose(place: Selection): void {
     selection = place;
-    cursorRow = Math.max(
-      rows.findIndex((row) => sameSelection(place, row.place)),
-      0,
-    );
+    open.add(place.group);
+    applyFilterAndFolds();
     paintRows();
     paintActions();
     buildForm();
     reportTargets();
   }
 
-  list.addEventListener("keydown", (event) => {
-    if (rows.length === 0) return;
-    const from = tabStopIndex();
-    let next: number;
-    if (event.key === "ArrowDown") next = Math.min(from + 1, rows.length - 1);
-    else if (event.key === "ArrowUp") next = Math.max(from - 1, 0);
-    else if (event.key === "Home") next = 0;
-    else if (event.key === "End") next = rows.length - 1;
-    else return;
-    event.preventDefault();
-    const target = rows[next];
-    if (!target) return;
-    choose(target.place);
-    focusRow(next);
+  function placeOf(row: HTMLElement): Selection | null {
+    const found = rows.find((entry) => entry.element === row);
+    return found ? found.place : null;
+  }
+
+  // The kit's list navigation: one Tab stop, the arrows, Home, End and typing
+  // to find, closed and filtered rows skipped.
+  const detachNavigation = attachListNavigation(list, {
+    preferredRow: () =>
+      rows.find((row) => sameSelection(selection, row.place))?.element ?? null,
+    onChoose: (chosen) => {
+      const place = chosen[0] ? placeOf(chosen[0]) : null;
+      if (place) choose(place);
+    },
+  });
+
+  search.addEventListener("wuik-input", (event) => {
+    filter = String(
+      (event as CustomEvent<{ value: string }>).detail.value ?? "",
+    );
+    applyFilterAndFolds();
   });
 
   // --- the operations -------------------------------------------------------
@@ -669,16 +740,20 @@ export function renderBgCtrlEditor(
     }
   }
 
+  /** A name, a time or a type changed: the rows say it, without building the list again (a rebuild on a blur takes the focus). */
   function refreshRows(): void {
     for (const row of rows) {
       const group = defs()[row.place.group];
       if (!group) continue;
       if (row.place.controller === null) {
-        row.element.textContent = groupLabel(group, row.place.group);
+        row.element.textContent = describeGroup(group, row.place.group);
         continue;
       }
       const controller = (group.controllers ?? [])[row.place.controller];
-      if (controller) row.element.textContent = controllerLabel(controller);
+      if (!controller) continue;
+      const description = describeController(controller, group, elements());
+      row.element.textContent = description.text;
+      row.element.title = description.full;
     }
   }
 
@@ -764,7 +839,7 @@ export function renderBgCtrlEditor(
         `${scope}.positionlink`,
       );
     });
-    return field(
+    const { wrapper } = field(
       "bgctrl-positionlink",
       t("bgctrl.positionLinkLabel", "Position link"),
       input,
@@ -772,7 +847,9 @@ export function renderBgCtrlEditor(
         "bgctrl.positionLinkHelp",
         "Also moves the stage's own position (posset, posadd, sinx, siny).",
       ),
-    ).wrapper;
+    );
+    wrapper.classList.add("bgctrl-editor__field--check");
+    return wrapper;
   }
 
   /** Whole-word error keys for the translated messages of `validateParam`. */
@@ -780,17 +857,6 @@ export function renderBgCtrlEditor(
     if (message.startsWith("At most")) return "atMost";
     if (message.startsWith("A whole")) return "whole";
     return "number";
-  }
-
-  /** The names of the elements that share an id: the first few, then how many more. */
-  function namesText(names: readonly string[]): string {
-    if (names.length === 0) return t("bgctrl.noElement", "no element");
-    const SHOWN = 4;
-    if (names.length <= SHOWN) return names.join(", ");
-    const more = t("bgctrl.andMore", "and {{count}} more", {
-      count: String(names.length - SHOWN),
-    });
-    return `${names.slice(0, SHOWN).join(", ")} ${more}`;
   }
 
   /**
@@ -828,12 +894,17 @@ export function renderBgCtrlEditor(
       input.dataset.ctrlId = String(id);
       input.checked = checked.has(id);
       const text = document.createElement("span");
-      const who = namesText(names);
+      const who =
+        names.length === 0
+          ? t("bgctrl.noElement", "no element")
+          : compactNames(names, 2);
       text.textContent = t("bgctrl.targetRow", "{{names}} (id {{id}})", {
         names: who,
         id: String(id),
       });
       row.append(input, text);
+      // The row is short; the whole list of names is its title.
+      row.title = names.join(", ");
       box.appendChild(row);
       boxes.push({ id, input });
       input.addEventListener("change", () => {
@@ -869,9 +940,6 @@ export function renderBgCtrlEditor(
   }
 
   build();
-  // The kit's rows build their inner button when connected: put the tab stop
-  // on once the panel is in the page.
-  queueMicrotask(paintRows);
   const unsubscribeLocale = onLocaleChange(() => {
     buildRows();
     paintRows();
@@ -884,6 +952,9 @@ export function renderBgCtrlEditor(
       choose({ group: place.group, controller: place.controller });
     },
     refresh: build,
-    dispose: unsubscribeLocale,
+    dispose() {
+      unsubscribeLocale();
+      detachNavigation();
+    },
   };
 }

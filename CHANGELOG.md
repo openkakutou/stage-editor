@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-24
+
+### Changed
+
+- The form of the selected BG controller or group is in the right column, where an element's fields are; the left column keeps the list at full height, and the stage stays in sight at 1024 px (three columns down to 901 px).
+- A controller row says what it does, to what and when ("Hide Fire ×12 and 3 more · at tick 4"), in English and French; a group says its name, its loop and its count; many groups start folded and a filter by element or type finds a controller. The elements an id holds are short, the whole list is its title.
+- Every section is reachable without a sideways scroll at 1440 px, French included (a wider left column).
+- The 3D camera, perspective scaling and player depth are offered only for a stage with a model, with one line on how to get them; the library cannot save them on any other.
+- web-ui-kit 0.26.0: the lists' keyboard navigation, the theme, the focus of a question and the type declarations come from the kit; the app's copies are removed.
+- The "Position link" box and its label are on one line.
+
 ## [0.16.0] - 2026-12-24
 
 ### Added
@@ -149,7 +160,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The app now uses the shared OpenKakutou design system for its layout and visual style, and can load and save a stage file (background, camera, and layer data) through the underlying stage library — the on-screen file loading, editing, and save screens themselves come in later updates.
 
-[Unreleased]: https://github.com/openkakutou/stage-editor/compare/v0.16.0...HEAD
+[Unreleased]: https://github.com/openkakutou/stage-editor/compare/v0.17.0...HEAD
+[0.17.0]: https://github.com/openkakutou/stage-editor/compare/v0.16.0...v0.17.0
 [0.16.0]: https://github.com/openkakutou/stage-editor/compare/v0.15.0...v0.16.0
 [0.15.0]: https://github.com/openkakutou/stage-editor/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/openkakutou/stage-editor/compare/v0.13.1...v0.14.0

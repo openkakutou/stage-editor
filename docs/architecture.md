@@ -231,6 +231,8 @@ flowchart LR
     preview -->|"openStage once,\ndrawStage(handle, tick)"| wasm["stage module"]
 ```
 
+The panel is two parts: the list (actions, filter, groups folded or open, rows that say what they do) in the left column, and the form of the selection in the right column, where an element's fields are (`renderBgCtrlEditor(listRoot, formRoot, ...)`). Rows come from `bgctrl-summary.ts` (what, to what, when). The kit's `attachListNavigation` gives the lists their one Tab stop and arrows, `createThemeController` the theme, and `autofocus` the safe choice of a question.
+
 `bgctrl-model.ts` is pure: the thirteen controller types and the keys each
 reads (Ikemen GO `stage.go` 911-1036, cited in the file), how many values and
 of which kind, the checks, `time` and `looptime` as typed, and which elements a

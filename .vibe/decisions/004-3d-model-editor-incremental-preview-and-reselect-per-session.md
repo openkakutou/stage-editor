@@ -25,3 +25,4 @@ status: accepted
 
 **Update, backlog item 019 (decision 015).** Point 2 no longer holds for a stage opened from a folder: the model and `.hdr` the stage names are read from that folder. The preview moved from the 3D tab to the middle of the editor and is owned by a `ModelSession`; points 1, 3 to 7 hold. Model edits are undoable.
 
+**Update, backlog item 021 (decision 017).** The second half of point 3 is replaced: the 3D camera, `[Scaling]` and player depth are offered only for a stage that names a model.

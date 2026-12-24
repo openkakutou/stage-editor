@@ -157,7 +157,8 @@
     "playerStartZLabel": "Player {{n}} Start Z",
     "unavailableHeading": "3D preview unavailable",
     "webglUnavailable": "This browser or environment could not create a WebGL renderer for the 3D preview.",
-    "modelLoadError": "The 3D model could not be loaded: {{message}}"
+    "modelLoadError": "The 3D model could not be loaded: {{message}}",
+    "needsModelHint": "The 3D camera, perspective scaling and player depth belong to a 3D stage. Add a model above to make this one a 3D stage."
   },
   "actions": {
     "undo": "Undo",
@@ -288,6 +289,34 @@
       "tex2_spr": "Texture 2 sprite (group, image)",
       "sctrlid": "Controller id"
     },
-    "andMore": "and {{count}} more"
+    "andMore": "and {{count}} more",
+    "atTick": "at tick {{tick}}",
+    "ticksRange": "ticks {{start}}-{{end}}",
+    "every": "every {{loop}}",
+    "everyElement": "every element",
+    "noElementActed": "no element",
+    "loopsEvery": "loops every {{loop}}",
+    "neverFires": "never fires",
+    "controllerOne": "1 controller",
+    "controllerMany": "{{count}} controllers",
+    "verb": {
+      "show": "Show {{who}}",
+      "hide": "Hide {{who}}",
+      "enable": "Enable {{who}}",
+      "disable": "Disable {{who}}",
+      "anim": "Play animation {{value}} on {{who}}",
+      "null": "Do nothing",
+      "palfx": "Colour effect on {{who}}",
+      "posset": "Place {{who}}",
+      "posadd": "Move {{who}}",
+      "remappal": "Remap a palette",
+      "shaderset": "Shader on {{who}}",
+      "sinx": "Sway {{who}} sideways",
+      "siny": "Sway {{who}} up and down",
+      "velset": "Set the speed of {{who}}",
+      "veladd": "Speed up {{who}}"
+    },
+    "filterLabel": "Filter by element or type",
+    "filterNone": "No controller matches."
   }
 }

@@ -7,6 +7,7 @@
 // (same rows, same Hide and Show alone) with the differences that the actions
 // act on the selection and the list is one tab stop (the row last used, else
 // the first selected, else the first).
+import { attachListNavigation } from "@openkakutou/web-ui-kit";
 import { onLocaleChange, t } from "../i18n/i18n.ts";
 import {
   type LayerVisibility,
@@ -95,13 +96,6 @@ export function renderLayerPanel(
     return [...selected].sort((a, b) => a - b);
   }
 
-  function tabStop(): number {
-    if (cursor !== null) return cursor;
-    const first = sorted()[0];
-    if (first !== undefined) return first;
-    return 0;
-  }
-
   function paintRows(): void {
     rows.forEach((row, index) => {
       const element = elements[index] as BGElement;
@@ -109,8 +103,6 @@ export function renderLayerPanel(
       row.textContent = rowText(element, off);
       row.toggleAttribute("selected", selected.has(index));
       row.classList.toggle("layer-panel__row--off", off);
-      const button = innerButton(row);
-      if (button) button.tabIndex = index === tabStop() ? 0 : -1;
     });
   }
 
@@ -212,36 +204,26 @@ export function renderLayerPanel(
       options.onToggleAlone(only);
   });
 
-  list.addEventListener("keydown", (event) => {
-    if (elements.length === 0) return;
-    const last = elements.length - 1;
-    const from = cursor ?? sorted()[0] ?? 0;
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a") {
-      event.preventDefault();
-      choose(range(0, last), from);
-      return;
-    }
-    let next: number;
-    if (event.key === "ArrowDown") next = Math.min(from + 1, last);
-    else if (event.key === "ArrowUp") next = Math.max(from - 1, 0);
-    else if (event.key === "Home") next = 0;
-    else if (event.key === "End") next = last;
-    else return;
-    event.preventDefault();
-    if (event.shiftKey) {
-      if (anchor === null) anchor = from;
-      choose(range(anchor, next), next);
-      return;
-    }
-    anchor = next;
-    if (next === from && selected.size === 1 && selected.has(next)) return;
-    choose(new Set([next]), next);
+  buildRows();
+
+  // The kit's list navigation: one Tab stop, the arrows, Home and End (Shift
+  // extends the range, Ctrl or Cmd+A chooses all) and typing to find a layer.
+  const detachNavigation = attachListNavigation(list, {
+    preferredRow: () => rows[cursor ?? sorted()[0] ?? 0] ?? null,
+    onChoose: (chosen) => {
+      const indices = chosen
+        .map((row) => rows.indexOf(row))
+        .filter((index) => index !== -1);
+      const last = indices[indices.length - 1];
+      if (last === undefined) return;
+      if (indices.length === 1) anchor = last;
+      selected = new Set(indices);
+      cursor = last;
+      paint();
+      options.onSelectionChange(sorted());
+    },
   });
 
-  buildRows();
-  // The kit's rows build their inner button when connected: put the tab stop
-  // on once the panel is in the page.
-  queueMicrotask(paintRows);
   const unsubscribeLocale = onLocaleChange(paint);
 
   return {
@@ -257,6 +239,9 @@ export function renderLayerPanel(
       visibility = next;
       paint();
     },
-    dispose: unsubscribeLocale,
+    dispose() {
+      unsubscribeLocale();
+      detachNavigation();
+    },
   };
 }

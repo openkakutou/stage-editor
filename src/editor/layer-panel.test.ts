@@ -51,15 +51,21 @@ function setup(selection: number[] = []) {
   const rows = [...root.querySelectorAll<HTMLElement>("wuik-list-row")];
   const inner = (row: HTMLElement): HTMLButtonElement =>
     row.shadowRoot?.querySelector("button") as HTMLButtonElement;
-  const list = root.querySelector(".layer-panel__list") as HTMLElement;
   const click = (index: number, init: MouseEventInit = {}): void => {
     rows[index]?.dispatchEvent(
       new MouseEvent("click", { bubbles: true, composed: true, ...init }),
     );
   };
   const key = (name: string, init: KeyboardEventInit = {}): void => {
-    list.dispatchEvent(
-      new KeyboardEvent("keydown", { key: name, bubbles: true, ...init }),
+    // The key goes to the row the keyboard is on, as the browser sends it.
+    const stop = rows.find((row) => inner(row).tabIndex === 0) ?? rows[0];
+    inner(stop as HTMLElement).dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: name,
+        bubbles: true,
+        composed: true,
+        ...init,
+      }),
     );
   };
   const action = (name: string): HTMLElement =>
@@ -178,15 +184,14 @@ describe("renderLayerPanel, the keyboard", () => {
   });
 
   it("moves the selection with the arrow keys, Home and End, and stops at the ends", () => {
-    const { key, lastSelection, onSelectionChange } = setup([1]);
+    const { key, lastSelection } = setup([1]);
 
     key("ArrowDown");
     expect(lastSelection()).toEqual([2]);
     key("Home");
     expect(lastSelection()).toEqual([0]);
-    const calls = onSelectionChange.mock.calls.length;
     key("ArrowUp");
-    expect(onSelectionChange.mock.calls.length).toBe(calls);
+    expect(lastSelection()).toEqual([0]);
     key("End");
     expect(lastSelection()).toEqual([4]);
     key("ArrowDown");

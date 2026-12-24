@@ -132,10 +132,16 @@ const MODEL = new Uint8Array([1, 2]);
 const SKY = new Uint8Array([3]);
 
 describe("renderModelEditor — always-visible fields", () => {
-  it("renders Camera/Scaling/PlayerStartZ fields pre-filled from the stage, with no model assigned", () => {
+  it("renders Camera/Scaling/PlayerStartZ fields pre-filled from the stage, on a stage with a model", () => {
     const { root } = mount(
       stage({
-        bgDef: bgDef({ near: 1, far: 5000, fov: 60, yShift: 3 }),
+        bgDef: bgDef({
+          modelFile: "city.glb",
+          near: 1,
+          far: 5000,
+          fov: 60,
+          yShift: 3,
+        }),
         scaling: {
           depthToScreen: 2,
           topZ: 10,
@@ -185,7 +191,7 @@ describe("renderModelEditor — always-visible fields", () => {
   });
 
   it("commits a Camera Near edit on blur and updates the stage", () => {
-    const loadedStage = stage();
+    const loadedStage = stage({ bgDef: bgDef({ modelFile: "city.glb" }) });
     const { root, pushed } = mount(loadedStage);
 
     const near = root.querySelector<HTMLInputElement>(
@@ -199,7 +205,9 @@ describe("renderModelEditor — always-visible fields", () => {
   });
 
   it("pushes nothing when a field is blurred with the value it already has", () => {
-    const loadedStage = stage({ bgDef: bgDef({ near: 1 }) });
+    const loadedStage = stage({
+      bgDef: bgDef({ modelFile: "city.glb", near: 1 }),
+    });
     const { root, pushed } = mount(loadedStage);
 
     blur(
@@ -213,7 +221,9 @@ describe("renderModelEditor — always-visible fields", () => {
   });
 
   it("shows an invalid state and does not commit when a numeric field is blurred with a non-numeric value", () => {
-    const loadedStage = stage({ bgDef: bgDef({ near: 1 }) });
+    const loadedStage = stage({
+      bgDef: bgDef({ modelFile: "city.glb", near: 1 }),
+    });
     const { root, pushed } = mount(loadedStage);
 
     const near = root.querySelector<HTMLInputElement>(
@@ -508,7 +518,7 @@ describe("renderModelEditor — undo and redo (backlog item 019)", () => {
 
   it("undoes and redoes a camera edit in one step, and the drawn camera follows", () => {
     const loadedStage = stage({
-      bgDef: bgDef({ near: 1, far: 5000, fov: 60 }),
+      bgDef: bgDef({ modelFile: "city.glb", near: 1, far: 5000, fov: 60 }),
     });
     const { root, preview, history } = mount(loadedStage, {
       modelBytes: MODEL,
@@ -535,7 +545,7 @@ describe("renderModelEditor — undo and redo (backlog item 019)", () => {
   });
 
   it("undoes a scaling edit and a player's start depth, each as its own step", () => {
-    const loadedStage = stage();
+    const loadedStage = stage({ bgDef: bgDef({ modelFile: "city.glb" }) });
     const { root, history } = mount(loadedStage);
     blur(
       root.querySelector<HTMLInputElement>(
@@ -558,7 +568,9 @@ describe("renderModelEditor — undo and redo (backlog item 019)", () => {
   });
 
   it("keeps two different fields as two steps", () => {
-    const loadedStage = stage({ bgDef: bgDef({ near: 1, far: 5000 }) });
+    const loadedStage = stage({
+      bgDef: bgDef({ modelFile: "city.glb", near: 1, far: 5000 }),
+    });
     const { root, history } = mount(loadedStage);
     blur(
       root.querySelector<HTMLInputElement>(
@@ -716,7 +728,7 @@ describe("renderModelEditor — localized rendering (backlog item 010)", () => {
   it("re-invoking on a locale change renders every heading/label in French without remounting the live preview", async () => {
     const i18n = await initAppI18n();
     await i18n.changeLanguage("fr");
-    const theStage = stage();
+    const theStage = stage({ bgDef: bgDef({ modelFile: "city.glb" }) });
     const { root, preview, session } = mount(theStage);
     expect(preview.fn).toHaveBeenCalledTimes(1);
 
@@ -739,5 +751,51 @@ describe("renderModelEditor — localized rendering (backlog item 010)", () => {
     expect(preview.fn).toHaveBeenCalledTimes(1);
 
     await i18n.changeLanguage("en");
+  });
+});
+
+describe("renderModelEditor — the 3D fields belong to a stage with a model (decision 017)", () => {
+  const CAMERA = '[data-field="bgDef.near"]';
+
+  it("offers no 3D camera, scaling or player depth on a stage with no model, and says how to get them", () => {
+    const { root } = mount(stage());
+
+    expect(root.querySelector(CAMERA)).toBeNull();
+    expect(root.querySelector('[data-field="scaling.topZ"]')).toBeNull();
+    expect(root.querySelector('[data-field="playerStartZ.p1"]')).toBeNull();
+    expect(
+      root.querySelector(".model-editor__needs-model")?.textContent,
+    ).toMatch(/add a model/i);
+    // The model and the lighting stay: that is how a stage gets one.
+    expect(root.querySelector(".model-editor__model")).not.toBeNull();
+    expect(root.querySelector(".model-editor__environment")).not.toBeNull();
+  });
+
+  it("offers them, and no hint, once the stage names a model", () => {
+    const { root } = mount(stage({ bgDef: bgDef({ modelFile: "city.glb" }) }));
+
+    expect(root.querySelector(CAMERA)).not.toBeNull();
+    expect(root.querySelector('[data-field="scaling.topZ"]')).not.toBeNull();
+    expect(root.querySelector('[data-field="playerStartZ.p8"]')).not.toBeNull();
+    expect(root.querySelector(".model-editor__needs-model")).toBeNull();
+  });
+
+  it("shows them when a model is assigned and takes them away when that is undone", async () => {
+    const readFileBytes = vi.fn().mockResolvedValue(new Uint8Array([1]));
+    const { root, history } = mount(stage(), NO_ASSETS, { readFileBytes });
+
+    selectFile(
+      root.querySelector(
+        ".model-editor__model .model-editor__drop-zone",
+      ) as Element,
+      new File(["x"], "city.glb"),
+    );
+    await vi.waitFor(() => {
+      expect(root.querySelector(CAMERA)).not.toBeNull();
+    });
+    history.undo();
+
+    expect(root.querySelector(CAMERA)).toBeNull();
+    expect(root.querySelector(".model-editor__needs-model")).not.toBeNull();
   });
 });

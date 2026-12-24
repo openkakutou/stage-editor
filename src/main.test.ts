@@ -287,15 +287,16 @@ describe("renderApp — New Stage Wizard integration", () => {
 });
 
 describe("renderApp — 3D model editor integration", () => {
-  it("mounts the 3D model editor's always-visible fields once a stage is loaded", () => {
+  it("mounts the 3D model editor once a stage is loaded, with its camera and depth fields only for a stage that has a model", () => {
     resetStageDocumentForTests();
     const root = document.createElement("div");
     renderApp(root, "0.1.0");
 
     blankStageButton(root).click();
 
-    expect(root.querySelector('[data-field="bgDef.near"]')).not.toBeNull();
-    expect(root.querySelector('[data-field="playerStartZ.p1"]')).not.toBeNull();
+    expect(root.querySelector(".model-editor__model")).not.toBeNull();
+    expect(root.querySelector('[data-field="bgDef.near"]')).toBeNull();
+    expect(root.querySelector(".model-editor__needs-model")).not.toBeNull();
   });
 });
 
@@ -1230,7 +1231,7 @@ describe("renderApp — the BG controllers (backlog item 014)", () => {
     rows[0]?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 
     const open = root.querySelector<HTMLElement>("[data-open-controller]");
-    expect(open?.textContent).toBe("posadd · time 3");
+    expect(open?.textContent).toBe("Move background · at tick 3");
     open?.click();
 
     expect(

@@ -51,7 +51,7 @@ async function open() {
   const root = document.createElement("div");
   document.body.appendChild(root);
   const history = new CommandStack();
-  renderBgCtrlEditor(root, loaded.stage, {
+  renderBgCtrlEditor(root, root, loaded.stage, {
     onChange: (command) => history.push(command),
     onTargetsChange: () => {},
   });

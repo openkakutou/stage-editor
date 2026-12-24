@@ -157,7 +157,8 @@
     "playerStartZLabel": "Z de départ Joueur {{n}}",
     "unavailableHeading": "Aperçu 3D indisponible",
     "webglUnavailable": "Ce navigateur ou cet environnement n'a pas pu créer de rendu WebGL pour l'aperçu 3D.",
-    "modelLoadError": "Le modèle 3D n'a pas pu être chargé : {{message}}"
+    "modelLoadError": "Le modèle 3D n'a pas pu être chargé : {{message}}",
+    "needsModelHint": "La caméra 3D, la mise à l'échelle en perspective et la profondeur des joueurs appartiennent à un stage 3D. Ajoutez un modèle ci-dessus pour en faire un stage 3D."
   },
   "actions": {
     "undo": "Annuler",
@@ -288,6 +289,34 @@
       "tex2_spr": "Sprite de la texture 2 (groupe, image)",
       "sctrlid": "Id du contrôleur"
     },
-    "andMore": "et {{count}} autres"
+    "andMore": "et {{count}} autres",
+    "atTick": "au tick {{tick}}",
+    "ticksRange": "ticks {{start}}-{{end}}",
+    "every": "toutes les {{loop}}",
+    "everyElement": "tous les éléments",
+    "noElementActed": "aucun élément",
+    "loopsEvery": "boucle toutes les {{loop}}",
+    "neverFires": "ne se déclenche jamais",
+    "controllerOne": "1 contrôleur",
+    "controllerMany": "{{count}} contrôleurs",
+    "verb": {
+      "show": "Afficher {{who}}",
+      "hide": "Masquer {{who}}",
+      "enable": "Activer {{who}}",
+      "disable": "Désactiver {{who}}",
+      "anim": "Jouer l'animation {{value}} sur {{who}}",
+      "null": "Ne rien faire",
+      "palfx": "Effet de couleur sur {{who}}",
+      "posset": "Placer {{who}}",
+      "posadd": "Déplacer {{who}}",
+      "remappal": "Remapper une palette",
+      "shaderset": "Shader sur {{who}}",
+      "sinx": "Faire osciller {{who}} de côté",
+      "siny": "Faire osciller {{who}} de haut en bas",
+      "velset": "Fixer la vitesse de {{who}}",
+      "veladd": "Accélérer {{who}}"
+    },
+    "filterLabel": "Filtrer par élément ou par type",
+    "filterNone": "Aucun contrôleur ne correspond."
   }
 }

@@ -1,10 +1,11 @@
 import "@openkakutou/web-ui-kit/tokens.css";
 import "@openkakutou/web-ui-kit";
 import "./style.css";
-import type {
-  Command,
-  WuikLocaleSwitcherElement,
-  WuikShortcutsPanelElement,
+import {
+  type Command,
+  type WuikLocaleSwitcherElement,
+  type WuikShortcutsPanelElement,
+  createThemeController,
 } from "@openkakutou/web-ui-kit";
 import { commandStack } from "./document/command-stack-store.ts";
 import type { StageDocument } from "./document/stage-document-store.ts";
@@ -38,13 +39,7 @@ import { getI18n, initAppI18n, onLocaleChange, t } from "./i18n/i18n.ts";
 import { renderStageFileInput } from "./input/stage-file-input-view.ts";
 import type { StageFolderInputOptions } from "./input/stage-file-input.ts";
 import { askConfirmation } from "./shell/confirm-dialog.ts";
-import {
-  type Theme,
-  applyTheme,
-  initialTheme,
-  nextTheme,
-  saveTheme,
-} from "./shell/theme.ts";
+
 import { appShortcutManager } from "./shortcuts/app-shortcut-manager.ts";
 import { handleAppShortcutKeydown } from "./shortcuts/app-shortcuts.ts";
 import {
@@ -62,12 +57,18 @@ import {
 import { renderStagePreview } from "./viewer/stage-preview.ts";
 import type { StagePreviewHandle } from "./viewer/stage-preview.ts";
 import { loadSpriteSheet } from "./wasm/bridge.ts";
-import type { BGCtrl, BGElement, SpriteGroup } from "./wasm/types.ts";
+import type {
+  BGCtrl,
+  BGCtrlDef,
+  BGElement,
+  SpriteGroup,
+} from "./wasm/types.ts";
 import { renderNewStageWizard } from "./wizard/new-stage-wizard.ts";
 
 // The app's own brand name -- a proper noun, deliberately never translated,
 // same convention as every sibling OpenKakutou app. See
 // .vibe/decisions/008-i18n-integration-approach.md.
+const THEME_STORAGE_KEY = "stage-editor-theme";
 const APP_TITLE = "Stage Editor";
 
 export interface RenderAppOptions {
@@ -229,26 +230,20 @@ export function renderApp(
   openButton.textContent = t("shell.openStage", "Open another stage…");
   openButton.hidden = true;
 
-  let theme: Theme = initialTheme();
-  applyTheme(theme);
+  const themeController = createThemeController(THEME_STORAGE_KEY);
+  themeController.start();
   const themeButton = document.createElement("wuik-button");
   themeButton.setAttribute("variant", "ghost");
   themeButton.dataset.action = "toggle-theme";
   function showThemeButton(): void {
     themeButton.textContent =
-      theme === "dark"
+      themeController.current() === "dark"
         ? t("shell.themeLight", "Light theme")
         : t("shell.themeDark", "Dark theme");
   }
   showThemeButton();
   themeButton.addEventListener("click", () => {
-    theme = nextTheme(theme);
-    applyTheme(theme);
-    try {
-      saveTheme(window.localStorage, theme);
-    } catch {
-      // Storage refused (private mode): the theme still applies for this visit.
-    }
+    themeController.toggle();
     showThemeButton();
   });
 
@@ -289,6 +284,9 @@ export function renderApp(
   workspace.hidden = true;
   const layersContainer = document.createElement("div");
   const bgCtrlContainer = document.createElement("div");
+  /** The form of the selected controller or group: in the right column, where an element's fields are, while the Controllers tab is shown. */
+  const bgCtrlFormContainer = document.createElement("div");
+  bgCtrlFormContainer.hidden = true;
   const previewContainer = document.createElement("div");
   previewContainer.className = "workspace__stage";
   const characteristicsContainer = document.createElement("div");
@@ -461,6 +459,8 @@ export function renderApp(
                 (groups[place.group]?.controllers ?? [])[
                   place.controller
                 ] as BGCtrl,
+                groups[place.group] as BGCtrlDef,
+                stageData.elements ?? [],
               ),
             }));
           },
@@ -485,17 +485,22 @@ export function renderApp(
     };
 
     bgCtrlHandle?.dispose();
-    bgCtrlHandle = renderBgCtrlEditor(bgCtrlContainer, doc.stage, {
-      onChange: (command) => {
-        bgCtrlEditing = true;
-        handleEditCommand(command);
-        bgCtrlEditing = false;
+    bgCtrlHandle = renderBgCtrlEditor(
+      bgCtrlContainer,
+      bgCtrlFormContainer,
+      doc.stage,
+      {
+        onChange: (command) => {
+          bgCtrlEditing = true;
+          handleEditCommand(command);
+          bgCtrlEditing = false;
+        },
+        onTargetsChange: (indices) => {
+          controllerTargets = indices;
+          showOutlines();
+        },
       },
-      onTargetsChange: (indices) => {
-        controllerTargets = indices;
-        showOutlines();
-      },
-    });
+    );
 
     previewHandle?.dispose();
     previewHandle = renderStagePreview(
@@ -719,8 +724,10 @@ export function renderApp(
   const side = document.createElement("div");
   side.className = "workspace__side";
   side.appendChild(tabs);
-  elementsContainer.className = "workspace__fields";
-  workspace.append(side, previewContainer, elementsContainer);
+  const fieldsColumn = document.createElement("div");
+  fieldsColumn.className = "workspace__fields";
+  fieldsColumn.append(elementsContainer, bgCtrlFormContainer);
+  workspace.append(side, previewContainer, fieldsColumn);
   main.append(launchContainer, workspace);
   shell.appendChild(main);
 
@@ -739,6 +746,8 @@ export function renderApp(
   tabs.addEventListener("wuik-tab-change", (event) => {
     const { index } = (event as CustomEvent<{ index: number }>).detail;
     controllersTabActive = sections[index]?.key === "controllers";
+    elementsContainer.hidden = controllersTabActive;
+    bgCtrlFormContainer.hidden = !controllersTabActive;
     showOutlines();
   });
 

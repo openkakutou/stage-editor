@@ -28,6 +28,9 @@ export function askConfirmation(
     const cancel = document.createElement("wuik-button");
     cancel.setAttribute("variant", "secondary");
     cancel.dataset.action = "cancel-dialog";
+    // Every question here is "give up what you have, or keep it": the dialog
+    // opens with the focus on the choice that keeps it (kit 0.25 `autofocus`).
+    cancel.setAttribute("autofocus", "");
     cancel.textContent = options.cancelLabel;
 
     const confirm = document.createElement("wuik-button");
@@ -56,8 +59,5 @@ export function askConfirmation(
 
     document.body.appendChild(dialog);
     dialog.toggleAttribute("open", true);
-    // The dialog puts the focus on its own close button; every question here
-    // is "give up what you have, or keep it", and the cancel button keeps it.
-    cancel.shadowRoot?.querySelector("button")?.focus();
   });
 }

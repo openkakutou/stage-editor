@@ -40,7 +40,7 @@ function mount(stage: StageData) {
   document.body.appendChild(root);
   const history = new CommandStack();
   const targets: number[][] = [];
-  const handle = renderBgCtrlEditor(root, stage, {
+  const handle = renderBgCtrlEditor(root, root, stage, {
     onChange: (command) => history.push(command),
     onTargetsChange: (indices) => targets.push(indices),
   });
@@ -81,15 +81,32 @@ function blur(input: HTMLInputElement, value: string): void {
 }
 
 describe("renderBgCtrlEditor — the list", () => {
-  it("lists the groups and, under each, its controllers", () => {
-    const { root } = mount(stageWith(twoGroups()));
+  it("lists the groups and, under each, its controllers, each row saying what it does and on what", () => {
+    const { root } = mount(
+      stageWith(twoGroups(), [element(3, "wall"), element(7, "floor")]),
+    );
 
     expect(rowTexts(root)).toEqual([
-      "wind · 2 controllers",
-      "posadd · time 5",
-      "visible",
+      "wind · loops every 100 · 2 controllers",
+      "Move wall · at tick 5",
+      "Hide floor · at tick 0",
       "Group 2 · 0 controllers",
     ]);
+  });
+
+  it("gives the whole sentence, with every name, as the row's title", () => {
+    const many = [
+      ...Array.from({ length: 3 }, () => element(3, "wall")),
+      element(3, "tree"),
+      element(9, "sky"),
+    ];
+    const { root } = mount(stageWith(twoGroups(), many));
+
+    const row = root.querySelector<HTMLElement>(
+      'wuik-list-row[data-bgctrl-group="0"][data-bgctrl-controller="0"]',
+    );
+    expect(row?.textContent).toBe("Move wall ×3 and 1 more · at tick 5");
+    expect(row?.title).toBe("Move wall ×3, tree · at tick 5");
   });
 
   it("says so when there is no group yet", () => {
@@ -114,30 +131,28 @@ describe("renderBgCtrlEditor — the list", () => {
   it("moves the selection with the arrow keys, Home and End, and makes one Tab stop", async () => {
     const { root } = mount(stageWith(twoGroups()));
     await Promise.resolve();
-    const list = root.querySelector<HTMLElement>(
-      ".bgctrl-editor__list",
-    ) as HTMLElement;
     selectRow(root, 0);
+    const press = (key: string) => {
+      const stop = [...root.querySelectorAll("wuik-list-row")]
+        .map((row) => row.shadowRoot?.querySelector("button"))
+        .find((button) => button?.tabIndex === 0);
+      stop?.dispatchEvent(
+        new KeyboardEvent("keydown", { key, bubbles: true, composed: true }),
+      );
+    };
 
-    list.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
-    );
+    press("ArrowDown");
     expect(field(root, "bgctrl-type").value).toBe("posadd");
-    list.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "End", bubbles: true }),
-    );
+    press("End");
     expect(root.querySelector("wuik-list-row[selected]")?.textContent).toBe(
       "Group 2 · 0 controllers",
     );
-    list.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Home", bubbles: true }),
-    );
-    list.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }),
-    );
+    press("Home");
+    press("ArrowDown");
+    press("ArrowUp");
 
     expect(root.querySelector("wuik-list-row[selected]")?.textContent).toBe(
-      "wind · 2 controllers",
+      "wind · loops every 100 · 2 controllers",
     );
     const stops = [...root.querySelectorAll("wuik-list-row")].filter(
       (row) => row.shadowRoot?.querySelector("button")?.tabIndex === 0,
@@ -362,7 +377,7 @@ describe("renderBgCtrlEditor — the fields", () => {
     blur(field(root, "bgctrl-time"), "9, 20, 100");
 
     expect(stage.bgCtrlDefs?.[0]?.controllers?.[0]?.time).toBe(0);
-    expect(rowTexts(root)[1]).toBe("posadd · time 9,20,100");
+    expect(rowTexts(root)[1]).toBe("Move no element · ticks 9-20, every 100");
     history.undo();
     expect(stage.bgCtrlDefs?.[0]?.controllers?.[0]?.time).toBe(5);
     expect(field(root, "bgctrl-time").value).toBe("5");
@@ -425,7 +440,7 @@ describe("renderBgCtrlEditor — the fields", () => {
       loopTime: 0,
       zeroLoopTime: true,
     });
-    expect(rowTexts(root)[0]).toBe("storm · 2 controllers");
+    expect(rowTexts(root)[0]).toBe("storm · never fires · 2 controllers");
     history.undo();
     expect(stage.bgCtrlDefs?.[0]).toMatchObject({ loopTime: 100 });
     const loop = field(root, "bgctrl-looptime");
@@ -551,7 +566,7 @@ describe("renderBgCtrlEditor — the elements a controller acts on", () => {
     expect(root.querySelector('[data-field="bgctrl-type"]')).toBeNull();
   });
 
-  it("names the first elements that share an id and counts the others", () => {
+  it("names the commonest elements that share an id and counts the others, the whole list being the title", () => {
     const many = Array.from({ length: 7 }, (_, index) =>
       element(2, `leaf${index}`),
     );
@@ -563,6 +578,129 @@ describe("renderBgCtrlEditor — the elements a controller acts on", () => {
       (row) => row.textContent,
     );
 
-    expect(labels).toContain("leaf0, leaf1, leaf2, leaf3 and 3 more (id 2)");
+    expect(labels).toContain("leaf0, leaf1 and 5 more (id 2)");
+    const row = root
+      .querySelector<HTMLElement>('input[data-ctrl-id="2"]')
+      ?.closest("label");
+    expect(row?.title).toBe("leaf0, leaf1, leaf2, leaf3, leaf4, leaf5, leaf6");
+  });
+});
+
+describe("renderBgCtrlEditor — many groups: folded, and a filter", () => {
+  function manyGroups(count: number): BGCtrlDef[] {
+    return Array.from({ length: count }, (_, index) => ({
+      name: `g${index}`,
+      ctrlIds: [index + 1],
+      loopTime: 0,
+      controllers: [
+        {
+          type: index % 2 === 0 ? "visible" : "posadd",
+          ctrlIds: null,
+          time: index,
+          params: null,
+        },
+      ],
+    }));
+  }
+  const named = Array.from({ length: 12 }, (_, index) =>
+    element(index + 1, `layer${index}`),
+  );
+
+  it("folds the groups when there are more than eight, and opens the one a selection is in", () => {
+    const { root, handle } = mount(stageWith(manyGroups(12), named));
+
+    const bodies = [
+      ...root.querySelectorAll<HTMLElement>(".bgctrl-editor__group"),
+    ];
+    expect(bodies.every((body) => body.hidden)).toBe(true);
+
+    handle.select({ group: 3, controller: 0 });
+
+    expect(bodies[3]?.hidden).toBe(false);
+    expect(bodies[2]?.hidden).toBe(true);
+  });
+
+  it("opens and folds a group with its header", () => {
+    const { root } = mount(stageWith(manyGroups(12), named));
+    const header = root.querySelector<HTMLElement>(
+      'wuik-list-row[data-bgctrl-group="1"]:not([data-bgctrl-controller])',
+    ) as HTMLElement;
+
+    header.dispatchEvent(
+      new CustomEvent("wuik-toggle", {
+        bubbles: true,
+        detail: { expanded: true },
+      }),
+    );
+
+    expect(
+      root.querySelectorAll<HTMLElement>(".bgctrl-editor__group")[1]?.hidden,
+    ).toBe(false);
+  });
+
+  it("keeps all the groups open for a few", () => {
+    const { root } = mount(stageWith(manyGroups(3), named));
+    expect(
+      [...root.querySelectorAll<HTMLElement>(".bgctrl-editor__group")].every(
+        (body) => !body.hidden,
+      ),
+    ).toBe(true);
+  });
+
+  function filterBy(root: HTMLElement, text: string): void {
+    const input = root.querySelector<HTMLElement>(
+      '[data-field="bgctrl-filter"]',
+    );
+    input?.dispatchEvent(
+      new CustomEvent("wuik-input", { detail: { value: text } }),
+    );
+  }
+
+  function visibleRows(root: HTMLElement): string[] {
+    return [...root.querySelectorAll<HTMLElement>("wuik-list-row")]
+      .filter(
+        (row) =>
+          !row.hidden &&
+          !row.closest<HTMLElement>(".bgctrl-editor__group[hidden]"),
+      )
+      .map((row) => row.textContent ?? "");
+  }
+
+  it("filters by the name of an element, opening what matches and hiding the rest", () => {
+    const { root } = mount(stageWith(manyGroups(12), named));
+
+    filterBy(root, "layer7");
+
+    expect(visibleRows(root)).toEqual([
+      "g7 · 1 controller",
+      "Move layer7 · at tick 7",
+    ]);
+  });
+
+  it("filters by type, with the raw type as well as the sentence", () => {
+    const { root } = mount(stageWith(manyGroups(12), named));
+
+    filterBy(root, "posadd");
+
+    expect(visibleRows(root)).toHaveLength(12);
+    expect(
+      visibleRows(root).filter((text) => text.startsWith("Move")),
+    ).toHaveLength(6);
+  });
+
+  it("says nothing matches, and gives the folds back when the filter is cleared", () => {
+    const { root } = mount(stageWith(manyGroups(12), named));
+
+    filterBy(root, "zzz");
+    expect(visibleRows(root)).toEqual([]);
+    expect(
+      [...root.querySelectorAll<HTMLElement>(".bgctrl-editor__empty")].some(
+        (note) =>
+          !note.hidden && /no controller matches/i.test(note.textContent ?? ""),
+      ),
+    ).toBe(true);
+
+    filterBy(root, "");
+    expect(visibleRows(root)).toHaveLength(12);
   });
 });
