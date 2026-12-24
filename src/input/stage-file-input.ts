@@ -122,6 +122,8 @@ export type StageFolderInputResult =
       modelBytes: Uint8Array | null;
       /** The `.hdr` lighting file the stage names, under the same rule. */
       environmentBytes: Uint8Array | null;
+      /** The music the stage names, under the same rule. */
+      musicBytes: Uint8Array | null;
     }
   | { status: "no-files" }
   | { status: "no-candidate" }
@@ -280,6 +282,12 @@ export async function loadStageFromChosenEntry(
     readFileBytes,
   );
 
+  const musicBytes = await readOptionalFile(
+    stage.musicFile ?? "",
+    files,
+    readFileBytes,
+  );
+
   return {
     status: "success",
     fileName,
@@ -291,6 +299,7 @@ export async function loadStageFromChosenEntry(
     sffBytes,
     modelBytes,
     environmentBytes,
+    musicBytes,
   };
 }
 

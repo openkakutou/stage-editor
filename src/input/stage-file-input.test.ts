@@ -390,3 +390,40 @@ describe("loadStageFromChosenEntry — the 3D model and its lighting file", () =
     expect(result.environmentBytes).toBeNull();
   });
 });
+
+describe("loadStageFromChosenEntry — the music", () => {
+  const musicDef = new TextEncoder().encode(
+    "[BGdef]\nspr = stage0.sff\n\n[Music]\nbgmusic = sound/fight.ogg\n",
+  );
+
+  it("reads the music the stage names, found by its base name in the folder", async () => {
+    const def = gathered("stage.def", "stage.def", musicDef);
+    const sff = sffFile("stage0.sff");
+    const ogg = gathered(
+      "Fight.OGG",
+      "music/Fight.OGG",
+      new Uint8Array([4, 2]),
+    );
+
+    const result = await loadStageFromChosenEntry(def, [def, sff, ogg], {
+      bridgeOptions: testBridgeOptions,
+    });
+
+    expect(result.status).toBe("success");
+    if (result.status !== "success") throw new Error("expected success");
+    expect(result.musicBytes).toEqual(new Uint8Array([4, 2]));
+  });
+
+  it("opens the stage with no music bytes when the file is not there", async () => {
+    const def = gathered("stage.def", "stage.def", musicDef);
+    const sff = sffFile("stage0.sff");
+
+    const result = await loadStageFromChosenEntry(def, [def, sff], {
+      bridgeOptions: testBridgeOptions,
+    });
+
+    expect(result.status).toBe("success");
+    if (result.status !== "success") throw new Error("expected success");
+    expect(result.musicBytes).toBeNull();
+  });
+});

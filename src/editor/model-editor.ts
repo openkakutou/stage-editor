@@ -38,6 +38,11 @@ import type {
   Written3DKeys,
 } from "../wasm/types.ts";
 import { fieldCommand } from "./field-command.ts";
+import {
+  type ModelBounds,
+  defaultMeasureModel,
+  placementFromBounds,
+} from "./model-placement.ts";
 import type { ModelSession } from "./model-session.ts";
 
 export interface ModelEditorOptions {
@@ -45,6 +50,8 @@ export interface ModelEditorOptions {
   onChange?: (command: Command) => void;
   /** Reads a picked File's bytes. Defaults to the shared file-input reader; injectable for testing. */
   readFileBytes?: (file: File) => Promise<Uint8Array>;
+  /** The bounds of a model's bytes, `null` when they cannot be had. Defaults to reading the glTF; injectable for testing. */
+  measureModel?: (bytes: Uint8Array) => Promise<ModelBounds | null>;
 }
 
 export function renderModelEditor(
@@ -55,6 +62,7 @@ export function renderModelEditor(
 ): void {
   const onChange = options.onChange ?? (() => {});
   const readFileBytes = options.readFileBytes ?? defaultReadFileBytes;
+  const measureModel = options.measureModel ?? defaultMeasureModel;
 
   function rerender(): void {
     renderModelEditor(root, stage, session, options);
@@ -64,6 +72,7 @@ export function renderModelEditor(
     session,
     onChange,
     readFileBytes,
+    measureModel,
     rerender,
     isShown: (element) => root.contains(element),
   };
@@ -108,6 +117,7 @@ interface PanelCallbacks {
   session: ModelSession;
   onChange: (command: Command) => void;
   readFileBytes: (file: File) => Promise<Uint8Array>;
+  measureModel: (bytes: Uint8Array) => Promise<ModelBounds | null>;
   /** Builds the screen again: the fields shown follow what the stage and the session hold. */
   rerender: () => void;
   /** Whether `element` is still part of the screen (it is not once a rebuild replaced it). */
@@ -124,33 +134,70 @@ interface AssetState {
 
 /** What a stage that has a model reads when its file gives none: scale 1, fov 40, near 0.1, far 10000 (the library's `Parse`, `model_defaults_test.go`). */
 interface ModelNumbers {
+  offset: [number, number, number];
   scale: [number, number, number];
   fov: number;
   near: number;
   far: number;
+  /** Whether the file says the [Model] section, and its offset and scale: only a written [Model] makes Ikemen GO work the ground line out from the model. */
+  written: { section: boolean; offset: boolean; scale: boolean };
 }
 
 const IKEMEN_MODEL_NUMBERS: ModelNumbers = {
+  offset: [0, 0, 0],
   scale: [1, 1, 1],
   fov: 40,
   near: 0.1,
   far: 10000,
+  written: { section: false, offset: false, scale: false },
 };
 
 function readNumbers(stage: StageData): ModelNumbers {
   return {
+    offset: [stage.model.offsetX, stage.model.offsetY, stage.model.offsetZ],
     scale: [stage.model.scaleX, stage.model.scaleY, stage.model.scaleZ],
     fov: stage.bgDef.fov,
     near: stage.bgDef.near,
     far: stage.bgDef.far,
+    written: {
+      section: stage.written3D.modelSection,
+      offset: stage.written3D.modelOffset,
+      scale: stage.written3D.modelScale,
+    },
   };
 }
 
-function writeNumbers(stage: StageData, numbers: ModelNumbers): void {
+export function writeNumbers(stage: StageData, numbers: ModelNumbers): void {
+  [stage.model.offsetX, stage.model.offsetY, stage.model.offsetZ] =
+    numbers.offset;
   [stage.model.scaleX, stage.model.scaleY, stage.model.scaleZ] = numbers.scale;
   stage.bgDef.fov = numbers.fov;
   stage.bgDef.near = numbers.near;
   stage.bgDef.far = numbers.far;
+  stage.written3D.modelSection = numbers.written.section;
+  stage.written3D.modelOffset = numbers.written.offset;
+  stage.written3D.modelScale = numbers.written.scale;
+}
+
+/** Ikemen GO's numbers for a model, with the placement worked out from the model's bounds when they are known. */
+export function numbersFor(
+  stage: StageData,
+  bounds: ModelBounds | null,
+): ModelNumbers {
+  if (bounds === null) return IKEMEN_MODEL_NUMBERS;
+  const view = {
+    localWidth: stage.bgDef.localCoordWidth || 320,
+    localHeight: stage.bgDef.localCoordHeight || 240,
+    fov: IKEMEN_MODEL_NUMBERS.fov,
+    cameraTravel: Math.abs(stage.cameraBounds.right - stage.cameraBounds.left),
+  };
+  const placed = placementFromBounds(bounds, view);
+  return {
+    ...IKEMEN_MODEL_NUMBERS,
+    offset: placed.offset,
+    scale: placed.scale,
+    written: { section: true, offset: true, scale: true },
+  };
 }
 
 /** A blank stage: no 3D value set, none written to a file. A model assigned to it would be scaled to nothing. */
@@ -207,8 +254,9 @@ function buildModelPanel(
   title.textContent = t("model.modelPlacementHeading", "3D Model Placement");
   panel.appendChild(title);
 
-  function changeModel(after: AssetState): void {
+  function changeModel(after: AssetState, bounds: ModelBounds | null): void {
     const takesDefaults = after.name !== "" && hasNoModelNumbers(stage);
+    const defaults = numbersFor(stage, bounds);
     const { apply, command } = assetCommand({
       before: {
         name: stage.bgDef.modelFile,
@@ -217,7 +265,7 @@ function buildModelPanel(
       },
       after: {
         ...after,
-        numbers: takesDefaults ? IKEMEN_MODEL_NUMBERS : readNumbers(stage),
+        numbers: takesDefaults ? defaults : readNumbers(stage),
       },
       read: () => ({ name: stage.bgDef.modelFile, bytes: session.modelBytes }),
       write: (state) => {
@@ -227,7 +275,7 @@ function buildModelPanel(
       },
       rerender: callbacks.rerender,
     });
-    apply(takesDefaults ? { ...after, numbers: IKEMEN_MODEL_NUMBERS } : after);
+    apply(takesDefaults ? { ...after, numbers: defaults } : after);
     callbacks.onChange(command);
   }
 
@@ -240,9 +288,12 @@ function buildModelPanel(
       loaded: session.modelBytes !== null,
       onAssign: async (file) => {
         const bytes = await callbacks.readFileBytes(file);
-        changeModel({ name: file.name, bytes });
+        changeModel(
+          { name: file.name, bytes },
+          await callbacks.measureModel(bytes),
+        );
       },
-      onRemove: () => changeModel({ name: "", bytes: null }),
+      onRemove: () => changeModel({ name: "", bytes: null }, null),
     }),
   );
 

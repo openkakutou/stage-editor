@@ -75,7 +75,10 @@
     "spriteSheetLabel": "Feuille de sprites",
     "noSpriteSheet": "aucune pour l'instant",
     "chooseSpriteSheet": "Choisir une feuille de sprites…",
-    "musicLabel": "Fichier de musique (à côté du .def)"
+    "musicLabel": "Fichier de musique (à côté du .def)",
+    "chooseMusic": "Choisir un fichier de musique…",
+    "playMusic": "Écouter",
+    "stopMusic": "Arrêter"
   },
   "common": {
     "numberRequired": "{{label}} doit être un nombre."

@@ -465,6 +465,40 @@ describe("renderSaveExport, in a browser that can write into a folder", () => {
     );
   });
 
+  it("writes the music where the .def says, and a music with no bytes is not written", async () => {
+    const withMusic = document_({ musicBytes: new Uint8Array([5, 5]) });
+    withMusic.stage.musicFile = "sound/fight.ogg";
+    const written: string[][] = [];
+    const run = async (doc: StageDocument): Promise<void> => {
+      const root = document.createElement("div");
+      const writeToFolder = vi.fn().mockResolvedValue(true);
+      renderSaveExport(root, {
+        getStageDocument: () => doc,
+        saveStage: vi
+          .fn()
+          .mockResolvedValue({ ok: true, bytes: doc.defBytes } as SaveResult),
+        canWriteToFolder: () => true,
+        writeToFolder,
+        confirmLoss: () => true,
+      });
+      root
+        .querySelector<HTMLElement>('[data-action="save-export"]')
+        ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      await vi.waitFor(() => expect(writeToFolder).toHaveBeenCalled());
+      written.push(
+        (writeToFolder.mock.calls[0][0] as { name: string }[]).map(
+          (f) => f.name,
+        ),
+      );
+    };
+
+    await run(withMusic);
+    await run(document_());
+
+    expect(written[0]).toContain("sound/fight.ogg");
+    expect(written[1]).toEqual(["stage.def"]);
+  });
+
   it("changes nothing when the folder is not chosen", async () => {
     const root = document.createElement("div");
     const markStageDocumentSaved = vi.fn();

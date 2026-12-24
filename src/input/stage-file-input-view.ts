@@ -40,6 +40,7 @@ export interface StageFileInputViewOptions {
     sffBytes: Uint8Array;
     modelBytes: Uint8Array | null;
     environmentBytes: Uint8Array | null;
+    musicBytes: Uint8Array | null;
   }) => void;
   /** Forwarded to the read/parse/resolve layer; injectable for testing. */
   fileOptions?: StageFolderInputOptions;

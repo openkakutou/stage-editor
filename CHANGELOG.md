@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-24
+
+### Fixed
+
+- A stage given a model was black in Ikemen GO (found by making one with a floor, a music and a model, and running it): the file held `[Scaling]` with `depthtoscreen`, `topscale` and `botscale` at 0 where the game's own defaults are 1, and no `[Model]` section, without which the game does not work the ground line out from the model. A new stage now carries the game's scaling defaults (and writes no `[Scaling]`), and a model given to a stage is placed from its own bounds: the `[Model]` offset and scale are written, so that the model is as wide as the camera sees with its whole travel, centred across, its origin plane at the fighters' feet (0.9 down the picture). A test compares every key a new stage writes with the game's defaults (`src/wizard/new-stage-ikemen-defaults.test.ts`).
+- stage v0.39.0.
+
+### Added
+
+- The stage's music: "Choose a music file…" takes one from the disk (undoable), the app keeps its bytes and plays it ("Play", "Stop"), and the folder save writes it where the .def names it. A stage opened from its folder finds its music there too, by file name as the model is found.
+
+### Fixed
+
+- The folder save wrote the sprite sheet a new stage was given from the disk and the model chosen in the model editor as nothing: it read the bytes the stage was opened with. It now writes what the stage holds when saved.
+
 ## [0.22.0] - 2026-12-24
 
 ### Fixed
@@ -241,7 +256,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The app now uses the shared OpenKakutou design system for its layout and visual style, and can load and save a stage file (background, camera, and layer data) through the underlying stage library — the on-screen file loading, editing, and save screens themselves come in later updates.
 
-[Unreleased]: https://github.com/openkakutou/stage-editor/compare/v0.22.0...HEAD
+[Unreleased]: https://github.com/openkakutou/stage-editor/compare/v0.23.0...HEAD
+[0.23.0]: https://github.com/openkakutou/stage-editor/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/openkakutou/stage-editor/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/openkakutou/stage-editor/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/openkakutou/stage-editor/compare/v0.19.0...v0.20.0

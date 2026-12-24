@@ -142,12 +142,14 @@ function baseStage(name: string): StageData {
       fov: false,
       yShift: false,
     },
+    // What Ikemen GO reads when [Scaling] is absent (camera.go:90 @ 54d4148a):
+    // zeros here made a stage given a model black in the real program.
     scaling: {
-      depthToScreen: 0,
+      depthToScreen: 1,
       topZ: 0,
       bottomZ: 0,
-      topScale: 0,
-      bottomScale: 0,
+      topScale: 1,
+      bottomScale: 1,
     },
     playerStartZ: { p1: 0, p2: 0, p3: 0, p4: 0, p5: 0, p6: 0, p7: 0, p8: 0 },
     playerStarts: defaultPlayerStarts(),

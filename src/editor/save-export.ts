@@ -270,6 +270,10 @@ export function renderSaveExport(
     if (doc.environmentBytes !== null && environment !== "") {
       files.push({ name: environment, bytes: doc.environmentBytes });
     }
+    const music = doc.stage.musicFile ?? "";
+    if (doc.musicBytes != null && music !== "") {
+      files.push({ name: music, bytes: doc.musicBytes });
+    }
     try {
       const written = await writeToFolder(files);
       if (!written) {

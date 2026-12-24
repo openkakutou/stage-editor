@@ -29,6 +29,8 @@ export interface StageDocument {
   modelBytes: Uint8Array | null;
   /** The `.hdr` lighting file the stage names, under the same rule. */
   environmentBytes: Uint8Array | null;
+  /** The music the stage names, when its file was in the folder or was chosen: played here and saved beside the .def. */
+  musicBytes?: Uint8Array | null;
 }
 
 let current: StageDocument | null = null;

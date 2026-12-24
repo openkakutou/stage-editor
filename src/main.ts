@@ -663,6 +663,8 @@ export function renderApp(
         onChange: handleEditCommand,
         onBoundFocus: (side) => previewHandle?.showBound(side),
         onSpriteSheet: (file) => void attachSpriteSheet(file),
+        onMusic: (file) => void attachMusic(file),
+        musicBytes: () => doc.musicBytes ?? null,
       });
     showCharacteristics();
     // The previous stage's renderer is freed before the new one is made.
@@ -681,6 +683,18 @@ export function renderApp(
     unbindSaveExportLabel?.();
     unsubscribeSaveExportLocale?.();
     saveExportHandle = renderSaveExport(saveExportContainer, {
+      // The model and its lighting file are held by the model session (the user
+      // may have chosen them since the stage opened): a save writes those.
+      getStageDocument: () => {
+        const saved = getStageDocument();
+        if (saved === null) return null;
+        return {
+          ...saved,
+          modelBytes: modelSession?.modelBytes ?? saved.modelBytes,
+          environmentBytes:
+            modelSession?.environmentBytes ?? saved.environmentBytes,
+        };
+      },
       markStageDocumentSaved: () => {
         markStageDocumentSaved();
         showUnsavedState();
@@ -912,13 +926,42 @@ export function renderApp(
       const before = {
         name: doc.stage.bgDef.spriteFile,
         bytes: sheetBytes,
+        fileName: doc.sffFileName,
+        saved: doc.sffBytes,
       };
-      const after = { name: file.name, bytes: bytes as Uint8Array | null };
+      const after = {
+        name: file.name,
+        bytes: bytes as Uint8Array | null,
+        fileName: file.name,
+        saved: bytes,
+      };
       const apply = (state: typeof before): void => {
         doc.stage.bgDef.spriteFile = state.name;
         sheetBytes = state.bytes;
+        // What a save writes beside the .def.
+        doc.sffFileName = state.fileName;
+        doc.sffBytes = state.saved;
         decodeSheet();
         mountPreview();
+        showCharacteristics();
+      };
+      apply(after);
+      handleEditCommand(
+        fieldCommand({ oldValue: before, newValue: after, apply }),
+      );
+    }
+
+    /** A music file chosen from the disk: the stage names it and the app keeps its bytes, to play them and to save them beside the .def; undo puts the old one back. */
+    async function attachMusic(file: File): Promise<void> {
+      const bytes = await readFileAsBytes(file);
+      const before = {
+        name: doc.stage.musicFile ?? "",
+        bytes: doc.musicBytes ?? null,
+      };
+      const after = { name: file.name, bytes: bytes as Uint8Array | null };
+      const apply = (state: typeof before): void => {
+        doc.stage.musicFile = state.name;
+        doc.musicBytes = state.bytes;
         showCharacteristics();
       };
       apply(after);

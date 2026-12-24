@@ -573,3 +573,43 @@ describe("renderCharacteristicsEditor — the stage's music (found making a stag
     expect(pushed).toHaveLength(1);
   });
 });
+
+describe("renderCharacteristicsEditor — the music of the stage", () => {
+  const options = (extra: object) => ({ onChange: () => {}, ...extra });
+
+  it("takes a music file from the disk, and plays and stops it once there are bytes", () => {
+    const root = document.createElement("div");
+    const onMusic = vi.fn();
+    const player = { play: vi.fn(), stop: vi.fn(), playing: () => false };
+    const bytes = new Uint8Array([1, 2, 3]);
+    renderCharacteristicsEditor(
+      root,
+      stageWith({ musicFile: "fight.mp3" }),
+      options({ onMusic, musicBytes: () => bytes, musicPlayer: player }),
+    );
+
+    const choose = root.querySelector('[data-action="choose-music"]');
+    const file = new File(["x"], "fight.ogg");
+    choose?.dispatchEvent(
+      new CustomEvent("wuik-files-selected", { detail: { files: [file] } }),
+    );
+    (root.querySelector('[data-action="play-music"]') as HTMLElement).click();
+    (root.querySelector('[data-action="stop-music"]') as HTMLElement).click();
+
+    expect(onMusic).toHaveBeenCalledWith(file);
+    expect(player.play).toHaveBeenCalledWith(bytes);
+    expect(player.stop).toHaveBeenCalled();
+  });
+
+  it("offers no play button when the app holds no bytes for the music", () => {
+    const root = document.createElement("div");
+    renderCharacteristicsEditor(
+      root,
+      stageWith({ musicFile: "fight.mp3" }),
+      options({ onMusic: vi.fn(), musicBytes: () => null }),
+    );
+
+    expect(root.querySelector('[data-action="choose-music"]')).not.toBeNull();
+    expect(root.querySelector('[data-action="play-music"]')).toBeNull();
+  });
+});

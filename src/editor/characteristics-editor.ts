@@ -2,6 +2,7 @@ import type { Command } from "@openkakutou/web-ui-kit";
 import { t } from "../i18n/i18n.ts";
 import type { FighterImage, RGB, StageData } from "../wasm/types.ts";
 import { fieldCommand } from "./field-command.ts";
+import { foldedSection } from "./folded-section.ts";
 // Characteristics editor (backlog item 003): a form for a loaded stage's
 // top-level metadata — name, author, camera bounds, stage boundaries. The
 // first of this item's two editing screens (the other being the BG element
@@ -41,7 +42,7 @@ import { fieldCommand } from "./field-command.ts";
 // `coalesceKey` so rapid edits to one field (typing a name, repeated
 // blur-edits of one number) merge into a single history entry without
 // ever merging across two different fields.
-import { foldedSection } from "./folded-section.ts";
+import { type MusicPlayer, createMusicPlayer } from "./music-player.ts";
 
 /** The camera bounds the stage can show a line for while their field is edited. */
 export type CameraBoundSide = "left" | "right" | "high" | "low";
@@ -53,6 +54,12 @@ export interface CharacteristicsEditorOptions {
   onChange?: (command: Command) => void;
   /** The sprite sheet (.sff) the user chose for the stage; without it the row is not offered. */
   onSpriteSheet?: (file: File) => void;
+  /** A music file the user chose: the stage names it, and the app keeps its bytes; without it the row is not offered. */
+  onMusic?: (file: File) => void;
+  /** The bytes the app holds for the stage's music, `null` when it holds none (a name typed, a file not found). */
+  musicBytes?: () => Uint8Array | null;
+  /** Plays the music; defaults to the browser's. */
+  musicPlayer?: MusicPlayer;
 }
 
 type TextField = "name" | "author" | "musicFile";
@@ -128,6 +135,15 @@ export function renderCharacteristicsEditor(
 
   if (options.onSpriteSheet !== undefined) {
     identity.appendChild(buildSpriteSheetRow(stage, options.onSpriteSheet));
+  }
+  if (options.onMusic !== undefined) {
+    identity.appendChild(
+      buildMusicRow(
+        options.onMusic,
+        options.musicBytes ?? (() => null),
+        options.musicPlayer ?? sharedMusicPlayer,
+      ),
+    );
   }
 
   const camera = document.createElement("div");
@@ -546,6 +562,43 @@ function buildSpriteSheetRow(
     if (file) onChoose(file);
   });
   row.append(caption, name, choose);
+  return row;
+}
+
+/** One player for the page: a sound that plays goes on while the editor is built again, and stops when another plays. */
+const sharedMusicPlayer: MusicPlayer = createMusicPlayer();
+
+/** The stage's music: a button that takes a file from the disk, and a play and a stop once the app holds its bytes. */
+function buildMusicRow(
+  onChoose: (file: File) => void,
+  musicBytes: () => Uint8Array | null,
+  player: MusicPlayer,
+): HTMLElement {
+  const row = document.createElement("div");
+  row.className = "characteristics-editor__sheet";
+  const choose = document.createElement("wuik-file-button");
+  choose.setAttribute("accept", "audio/*,.mp3,.ogg,.wav,.flac,.mod,.xm,.it");
+  choose.dataset.action = "choose-music";
+  choose.textContent = t("characteristics.chooseMusic", "Choose a music file…");
+  choose.addEventListener("wuik-files-selected", (event) => {
+    const [file] = (event as CustomEvent<{ files: File[] }>).detail.files;
+    if (file) onChoose(file);
+  });
+  row.append(choose);
+  const bytes = musicBytes();
+  if (bytes !== null) {
+    const play = document.createElement("wuik-button");
+    play.setAttribute("variant", "secondary");
+    play.dataset.action = "play-music";
+    play.textContent = t("characteristics.playMusic", "Play");
+    play.addEventListener("click", () => player.play(bytes));
+    const stop = document.createElement("wuik-button");
+    stop.setAttribute("variant", "secondary");
+    stop.dataset.action = "stop-music";
+    stop.textContent = t("characteristics.stopMusic", "Stop");
+    stop.addEventListener("click", () => player.stop());
+    row.append(play, stop);
+  }
   return row;
 }
 

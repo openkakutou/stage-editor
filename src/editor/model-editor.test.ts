@@ -335,6 +335,7 @@ describe("renderModelEditor — model file assignment", () => {
     const readFileBytes = vi.fn().mockResolvedValue(new Uint8Array([1, 2]));
     const { root, preview, session, pushed } = mount(loadedStage, NO_ASSETS, {
       readFileBytes,
+      measureModel: async () => null,
     });
 
     const dropZone = root.querySelector(
@@ -344,9 +345,9 @@ describe("renderModelEditor — model file assignment", () => {
     selectFile(dropZone, file);
     await vi.waitFor(() => {
       expect(readFileBytes).toHaveBeenCalledWith(file);
+      expect(loadedStage.bgDef.modelFile).toBe("hero-stage.glb");
     });
 
-    expect(loadedStage.bgDef.modelFile).toBe("hero-stage.glb");
     expect(pushed).toHaveLength(1);
     expect(session.modelBytes).toEqual(new Uint8Array([1, 2]));
     // Mounted once with the session (no model), once with the new bytes: no third time for the same edit.
@@ -360,7 +361,10 @@ describe("renderModelEditor — model file assignment", () => {
   it("gives a blank stage Ikemen GO's model defaults when a model is assigned, so that the model is not scaled to nothing, and undo takes them back", async () => {
     const blank = stage({ model: model({ scaleX: 0, scaleY: 0, scaleZ: 0 }) });
     const readFileBytes = vi.fn().mockResolvedValue(new Uint8Array([1, 2]));
-    const { root, history } = mount(blank, NO_ASSETS, { readFileBytes });
+    const { root, history } = mount(blank, NO_ASSETS, {
+      readFileBytes,
+      measureModel: async () => null,
+    });
 
     selectFile(
       root.querySelector(
@@ -387,6 +391,48 @@ describe("renderModelEditor — model file assignment", () => {
       blank.bgDef.near,
       blank.bgDef.far,
     ]).toEqual([0, 0, 0, 0]);
+  });
+
+  it("places a model given to a blank stage from its own bounds: the [Model] section is written, with the offset and scale that show it at once", async () => {
+    const blank = stage({
+      model: model({ scaleX: 0, scaleY: 0, scaleZ: 0 }),
+      cameraBounds: { left: -160, right: 160, high: -100, low: 0 },
+    });
+    blank.bgDef.localCoordWidth = 320;
+    blank.bgDef.localCoordHeight = 240;
+    const readFileBytes = vi.fn().mockResolvedValue(new Uint8Array([1, 2]));
+    const measureModel = vi
+      .fn()
+      .mockResolvedValue({ min: [-10, 0, -4], max: [30, 12, 4] });
+    const { root, history } = mount(blank, NO_ASSETS, {
+      readFileBytes,
+      measureModel,
+    });
+
+    selectFile(
+      root.querySelector(
+        ".model-editor__model .model-editor__drop-zone",
+      ) as Element,
+      new File(["x"], "city.glb"),
+    );
+    await vi.waitFor(() => expect(blank.bgDef.modelFile).toBe("city.glb"));
+
+    const posMul = Math.tan((20 * Math.PI) / 180) / 120;
+    const scale = (640 * posMul) / 40;
+    expect(blank.model.scaleX).toBeCloseTo(scale, 5);
+    expect(blank.model.offsetX).toBeCloseTo(-10 * scale, 5);
+    expect(blank.model.offsetY).toBeCloseTo(-96 * posMul, 5);
+    expect(blank.model.offsetZ).toBe(-1);
+    expect(blank.written3D).toMatchObject({
+      modelSection: true,
+      modelOffset: true,
+      modelScale: true,
+    });
+
+    history.undo();
+    expect(blank.model.scaleX).toBe(0);
+    expect(blank.model.offsetZ).toBe(0);
+    expect(blank.written3D.modelSection).toBe(false);
   });
 
   it("leaves a stage that has its own 3D values as they are when a model is assigned", async () => {
