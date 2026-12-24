@@ -1,13 +1,13 @@
 name: Desktop builds
 
-# Native Fyne app (desktop/), built per OS. Every push and PR tests and builds
-# it on Linux, macOS (Apple silicon and Intel) and Windows; a version tag also
-# attaches the packaged apps to that tag's GitHub Release. See roadmap decision 022.
+# Native Fyne app (desktop/) for Linux and Windows. Pushes and PRs test and
+# build it; a version tag also attaches the packaged apps to that tag's GitHub
+# Release. The Mac apps are built by desktop-macos.yml, once a day: GitHub often
+# has no Mac to give, and a tag must not fail for it. See roadmap decision 022.
 
 on:
-  # On main, only when the desktop program itself changes: GitHub often has no
-  # Mac to give, and each miss was a failure and a mail for a change that did
-  # not touch it. A tag always builds (path filters do not apply to tags).
+  # On main, only when the desktop program itself changes. A tag always builds
+  # (path filters do not apply to tags).
   push:
     branches: [main]
     paths: ['desktop/**', '.github/workflows/desktop.yml']
@@ -32,13 +32,6 @@ jobs:
           - os: ubuntu-24.04
             goarch: amd64
             asset: stage-editor-linux-amd64.tar.gz
-          - os: macos-latest
-            goarch: arm64
-            asset: stage-editor-macos-arm64.zip
-          # Intel Mac: cross-compiled on the Apple silicon runner.
-          - os: macos-latest
-            goarch: amd64
-            asset: stage-editor-macos-amd64.zip
           - os: windows-latest
             goarch: amd64
             asset: stage-editor-windows-amd64.zip

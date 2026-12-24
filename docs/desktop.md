@@ -11,6 +11,8 @@ Each release attaches one build per system. Stable links to the latest release:
 - macOS (Intel): `https://github.com/openkakutou/stage-editor/releases/latest/download/stage-editor-macos-amd64.zip`
 - Windows: `https://github.com/openkakutou/stage-editor/releases/latest/download/stage-editor-windows-amd64.zip`
 
+The Mac apps are built once a day (`.github/workflows/desktop-macos.yml`), so they can come up to a day after the others.
+
 Builds are not signed yet, so macOS (Gatekeeper) and Windows (SmartScreen) may warn on first launch.
 
 ## Build locally
