@@ -20,9 +20,9 @@ import {
   drawOrder,
   extraFlag,
   ikemenSampling,
-  ikemenTextureMatrix,
   materialState,
   nodeBlend,
+  stageTextureMatrix,
 } from "./model-material.ts";
 
 interface GltfJson {
@@ -396,7 +396,7 @@ function unlitMaterial(
   const state = materialState(definition);
   const map = (original as THREE.MeshStandardMaterial).map ?? null;
   if (map !== null) sampleLikeIkemen(parser, map);
-  const m = ikemenTextureMatrix(
+  const m = stageTextureMatrix(
     definition?.pbrMetallicRoughness?.baseColorTexture?.extensions
       ?.KHR_texture_transform,
   );
