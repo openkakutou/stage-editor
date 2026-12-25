@@ -4,7 +4,7 @@ go 1.26.1
 
 require (
 	fyne.io/fyne/v2 v2.8.1
-	github.com/openkakutou/stage v0.13.0
+	github.com/openkakutou/stage v0.41.0
 )
 
 require (
@@ -31,7 +31,7 @@ require (
 	github.com/mattn/go-runewidth v0.0.24 // indirect
 	github.com/nfnt/resize v0.0.0-20180221191011-83c6a9932646 // indirect
 	github.com/nicksnyder/go-i18n/v2 v2.5.1 // indirect
-	github.com/openkakutou/sff v0.3.1 // indirect
+	github.com/openkakutou/sff v0.12.0 // indirect
 	github.com/pmezard/go-difflib v1.0.0 // indirect
 	github.com/rymdport/portal v0.4.2 // indirect
 	github.com/srwiley/oksvg v0.0.0-20221011165216-be6e8873101c // indirect

@@ -12,6 +12,7 @@ import {
   saveStage,
 } from "./bridge.ts";
 import type { WasmBridgeOptions } from "./bridge.ts";
+import type { StageData } from "./types.ts";
 
 // The real WASM assets (public/wasm/, gitignored) are fetched via
 // `npm run wasm:download -- <version>` before tests run in this
@@ -84,12 +85,19 @@ describe("loadStage", () => {
     expect(result.stage.author).toBe("");
   });
 
-  it("returns a typed error, not a thrown exception, for malformed .def bytes", async () => {
-    const malformed = new Uint8Array(
-      new TextEncoder().encode("[BGDef\nspr = x\n"),
-    );
+  it("reads a header that does not close without an error, as Ikemen GO skips it", async () => {
+    const result = await loadStage(textBytes("[BGDef\nspr = x\n"), testOptions);
 
-    const result = await loadStage(malformed, testOptions);
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error("expected ok result");
+    expect(result.stage.bgDef.spriteFile).toBe("");
+  });
+
+  it("returns a typed error, not a thrown exception, for an argument that is not bytes", async () => {
+    const result = await loadStage(
+      "[BGDef]" as unknown as Uint8Array,
+      testOptions,
+    );
 
     expect(result.ok).toBe(false);
     if (result.ok) throw new Error("expected error result");
@@ -204,19 +212,20 @@ describe("saveStage", () => {
     expect(new TextDecoder().decode(result.bytes)).toContain("new.sff");
   });
 
-  it("returns a typed error, not a thrown exception, for a malformed original", async () => {
-    // A non-empty original is re-parsed by `save` (to compare against the
-    // edited value for the byte-exact-unchanged case) — a malformed
-    // original is a real error path here, not just load's.
-    const malformedOriginal = new Uint8Array(
-      new TextEncoder().encode("[BGDef\nspr = x\n"),
-    );
+  it("saves over an original whose header does not close, as the library reads it", async () => {
+    const original = textBytes("[BGDef\nspr = x\n");
     const loaded = await loadStage(defBytes, testOptions);
     if (!loaded.ok) throw new Error("expected ok result");
 
+    const result = await saveStage(original, loaded.stage, testOptions);
+
+    expect(result.ok).toBe(true);
+  });
+
+  it("returns a typed error, not a thrown exception, for an edited stage that is not JSON", async () => {
     const result = await saveStage(
-      malformedOriginal,
-      loaded.stage,
+      defBytes,
+      undefined as unknown as StageData,
       testOptions,
     );
 
@@ -229,12 +238,9 @@ describe("saveStage", () => {
     const loaded = await loadStage(defBytes, testOptions);
     if (!loaded.ok) throw new Error("expected ok result");
 
-    const malformedOriginal = new Uint8Array(
-      new TextEncoder().encode("[BGDef\nspr = x\n"),
-    );
     const errorResult = await saveStage(
-      malformedOriginal,
-      loaded.stage,
+      defBytes,
+      undefined as unknown as StageData,
       testOptions,
     );
     expect(errorResult.ok).toBe(false);

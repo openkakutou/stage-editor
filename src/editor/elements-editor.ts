@@ -71,6 +71,10 @@ import { labelledSelect } from "./compact-fields.ts";
 import { fieldCommand } from "./field-command.ts";
 import { foldedSection } from "./folded-section.ts";
 import { buildMotionFields } from "./motion-fields.ts";
+import {
+  buildMaskWindowFields,
+  buildPositionLinkField,
+} from "./placement-fields.ts";
 import type { SpritePicker } from "./sprite-picker.ts";
 import {
   hasNoStart,
@@ -989,12 +993,21 @@ function buildBody(
     );
     pairFields(drawing, "tileX", "tileY");
     pairFields(drawing, "tileSpacingX", "tileSpacingY");
+    for (const field of buildMaskWindowFields(
+      el,
+      stage.bgDef,
+      onChange,
+      coalesceKey,
+    )) {
+      drawing.appendChild(field);
+    }
   });
   fillWhenOpen(motion, () => {
     for (const field of buildMotionFields(el, onChange, coalesceKey)) {
       motion.appendChild(field);
     }
   });
+  position.appendChild(buildPositionLinkField(el, onChange));
   pairFields(position, "startX", "startY");
   pairFields(position, "deltaX", "deltaY");
 }

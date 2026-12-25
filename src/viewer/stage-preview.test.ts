@@ -1571,3 +1571,50 @@ describe("renderStagePreview — frames of an animation (backlog item 023)", () 
     expect(begin).toHaveBeenCalledWith([0], true);
   });
 });
+
+describe("renderStagePreview — the colour behind the layers (backlog item 029)", () => {
+  async function fillOf(data: StageData): Promise<unknown> {
+    const { options, drawComposition } = fakes();
+    const preview = renderStagePreview(
+      document.createElement("div"),
+      data,
+      new Uint8Array(1),
+      options,
+    );
+    await preview.idle();
+    return drawComposition.mock.calls.at(-1)?.[4];
+  }
+
+  it("gives no colour for a stage that writes none", async () => {
+    expect(await fillOf(stage([element()]))).toBeNull();
+  });
+
+  it("gives the clear colour the stage writes", async () => {
+    const data = stage([element()]);
+    data.bgDef.clearColor = { r: 1, g: 2, b: 44 };
+
+    expect(await fillOf(data)).toBe("#01022c");
+  });
+
+  it("gives magenta for debugbg, and the new colour after an edit and a refresh", async () => {
+    const { options, drawComposition } = fakes();
+    const data = stage([element()]);
+    const preview = renderStagePreview(
+      document.createElement("div"),
+      data,
+      new Uint8Array(1),
+      options,
+    );
+    await preview.idle();
+
+    data.bgDef.debugBG = true;
+    preview.refresh();
+    await preview.idle();
+    expect(drawComposition.mock.calls.at(-1)?.[4]).toBe("#ff00ff");
+
+    data.bgDef.debugBG = false;
+    preview.refresh();
+    await preview.idle();
+    expect(drawComposition.mock.calls.at(-1)?.[4]).toBeNull();
+  });
+});

@@ -49,6 +49,7 @@ export function defaultDrawComposition(
   plan: DrawCommand[],
   selectedElementIndices: readonly number[],
   hasModelLayer = false,
+  fill: string | null = null,
 ): void {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
@@ -60,11 +61,12 @@ export function defaultDrawComposition(
     // wherever no 2D sprite covers a pixel.
     ctx.clearRect(0, 0, canvas.width, canvas.height);
   } else {
+    // The colour the stage asks for (`bgclearcolor`, `debugbg`), else the page's surface.
     const surfaceColor =
       getComputedStyle(canvas)
         .getPropertyValue("--wuik-color-surface")
         .trim() || "#e5e5e5";
-    ctx.fillStyle = surfaceColor;
+    ctx.fillStyle = fill ?? surfaceColor;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
   }
 

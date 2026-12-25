@@ -7,14 +7,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 
 	"github.com/openkakutou/stage"
 )
-
-// bgdefSection marks a stage definition: every stage .def declares it, while
-// a character .def does not.
-var bgdefSection = regexp.MustCompile(`(?im)^\s*\[bgdef\]\s*$`)
 
 // Session is one stage opened from a .def file.
 type Session struct {
@@ -24,8 +19,9 @@ type Session struct {
 	savedName string
 }
 
-// Open loads the stage defined by the .def file at path. An empty file, a
-// file that is not a stage definition, or a malformed one is an error.
+// Open loads the stage defined by the .def file at path. An empty file or a
+// file that is not a stage definition (stage.HasBGDef) is an error; the
+// library refuses no other text.
 func Open(path string) (*Session, error) {
 	original, err := os.ReadFile(path)
 	if err != nil {
@@ -34,7 +30,7 @@ func Open(path string) (*Session, error) {
 	if len(original) == 0 {
 		return nil, fmt.Errorf("%s is empty", filepath.Base(path))
 	}
-	if !bgdefSection.Match(original) {
+	if !stage.HasBGDef(original) {
 		return nil, fmt.Errorf("%s is not a stage .def file", filepath.Base(path))
 	}
 	doc, err := stage.ParseDocument(bytes.NewReader(original))

@@ -78,7 +78,20 @@
     "musicLabel": "Fichier de musique (à côté du .def)",
     "chooseMusic": "Choisir un fichier de musique…",
     "playMusic": "Écouter",
-    "stopMusic": "Arrêter"
+    "stopMusic": "Arrêter",
+    "displayNameLabel": "Nom sur l'écran de sélection",
+    "displayNameHelp": "Le nom que l'écran de sélection des stages affiche. Laissez vide pour afficher le nom ci-dessus.",
+    "mugenVersionLabel": "Version de MUGEN",
+    "mugenVersionHelp": "La version de MUGEN pour laquelle le stage a été fait, par exemple 1.1. Un stage qui ne donne pas de version d'Ikemen GO et une version de MUGEN autre que 1.0 ou 1.1 (ou aucune) voit ses couches déplacées par pixels entiers par le jeu ; avec 1.0 ou 1.1 elles se déplacent en douceur.",
+    "ikemenVersionLabel": "Version d'Ikemen GO",
+    "ikemenVersionHelp": "La version d'Ikemen GO pour laquelle le stage a été fait, par exemple 0.99 ou 1.0. Sans version, ou avec une version 0.x, le jeu peut déplacer les couches par pixels entiers (voir la version de MUGEN) ; à partir de 1.0, il ne le fait pas.",
+    "backgroundHeading": "Fond",
+    "clearColorLabel": "Couleur derrière les couches",
+    "clearColorHelp": "La couleur dont le jeu remplit l'écran avant de dessiner les couches. Elle se voit partout où aucune couche ne couvre l'écran. Noir quand le stage n'en donne pas.",
+    "debugBgLabel": "Couleur de débogage",
+    "debugBgHelpLabel": "Aide : couleur de débogage",
+    "debugBgHelp": "Le jeu remplit l'écran de magenta à la place de la couleur ci-dessus, pour que chaque endroit qu'aucune couche ne couvre saute aux yeux. Prévu pour tester un stage ; décochez-le avant de le partager.",
+    "helpLabel": "Aide : {{label}}"
   },
   "common": {
     "numberRequired": "{{label}} doit être un nombre."
@@ -147,7 +160,15 @@
     "sineLoop": "Ticks",
     "sinePhase": "Phase du sinus sur {{axis}} (degrés)",
     "sinePhaseShort": "Phase (°)",
-    "placedNote": "Placé en {{x}}, {{y}} : déplacez-le."
+    "placedNote": "Placé en {{x}}, {{y}} : déplacez-le.",
+    "positionLinkLabel": "Suit la couche d'avant",
+    "positionLinkHelpLabel": "Aide : suit la couche d'avant",
+    "positionLinkHelp": "Le départ de la couche est compté depuis la couche la plus proche avant elle qui n'en suit aucune, et elle défile et se déplace avec cette couche, comme si elle y était collée. Son propre rapport de défilement n'est alors pas utilisé.",
+    "maskWindowLabel": "Découper la couche dans une fenêtre",
+    "maskWindowHelpLabel": "Aide : fenêtre",
+    "maskWindowHelp": "Seule la partie de la couche à l'intérieur de ce rectangle est dessinée. Le premier nombre de chaque coin se compte depuis le milieu de l'écran (négatif, c'est à gauche), le second depuis le haut de l'écran. Les bords droit et bas sont exclus.",
+    "maskWindowTopLeft": "Coin haut gauche (x, y)",
+    "maskWindowBottomRight": "Coin bas droit (x, y)"
   },
   "model": {
     "modelPlacementHeading": "Placement du modèle 3D",

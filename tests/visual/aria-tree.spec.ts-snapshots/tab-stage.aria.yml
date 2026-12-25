@@ -2,8 +2,19 @@
   - group "Identity":
     - text: Identity Name
     - textbox "Name": Training Room
-    - text: Author
+    - text: Name on the stage select screen
+    - textbox "Name on the stage select screen"
+    - text: The name the stage select screen shows. Leave it empty to show the name above. Author
     - textbox "Author"
+    - text: MUGEN version
+    - textbox "MUGEN version"
+    - text: The MUGEN version the stage was made for, such as 1.1. A stage that gives no Ikemen GO version and a MUGEN version other than 1.0 or 1.1 (or none) has its layers moved to whole pixels by the game; with 1.0 or 1.1 they move smoothly. Ikemen GO version
+    - textbox "Ikemen GO version"
+    - text: /The Ikemen GO version the stage was made for, such as \d+\.\d+ or 1\.0\. With no version, or a 0\.x one, the game may move the layers to whole pixels \(see the MUGEN version\); from 1\.0 on it does not\. Music file \(next to the \.def\)/
+    - textbox "Music file (next to the .def)"
+    - text: Sprite sheetstage0.sff
+    - button "Choose a sprite sheet…"
+    - button "Choose a music file…"
   - group "Camera Bounds":
     - text: ""
     - spinbutton "Camera Left": /-\d+/
@@ -16,5 +27,6 @@
     - spinbutton "Zoom Out": /\d+\.\d+/
     - spinbutton "Tension": /\d+/
   - group "Stage Boundaries"
+  - group "Background"
   - group "Shadow"
   - group "Reflection"

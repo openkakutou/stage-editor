@@ -5,53 +5,8 @@
 import type { Command } from "@openkakutou/web-ui-kit";
 import { t } from "../i18n/i18n.ts";
 import type { BGElement, BGSine } from "../wasm/types.ts";
-import { compactNumber } from "./compact-fields.ts";
+import { compactNumber, pairField } from "./compact-fields.ts";
 import { fieldCommand } from "./field-command.ts";
-
-/** Two short number boxes on one row with one name: the kit's `wuik-field-pair`. */
-function pairField(options: {
-  field: string;
-  label: string;
-  firstLabel: string;
-  secondLabel: string;
-  first: number;
-  second: number;
-  whole?: boolean;
-  onCommit(first: number, second: number): void;
-}): HTMLElement {
-  const host = document.createElement("wuik-field-pair");
-  host.setAttribute("label", options.label);
-  host.setAttribute("first-label", options.firstLabel);
-  host.setAttribute("second-label", options.secondLabel);
-  host.setAttribute("step", options.whole ? "1" : "any");
-  host.setAttribute("first", String(options.first));
-  host.setAttribute("second", String(options.second));
-  host.dataset.field = options.field;
-  host.addEventListener("wuik-change", (event) => {
-    const { first, second } = (
-      event as CustomEvent<{ first: string; second: string }>
-    ).detail;
-    const a = Number(first);
-    const b = Number(second);
-    if (
-      first.trim() === "" ||
-      second.trim() === "" ||
-      Number.isNaN(a) ||
-      Number.isNaN(b)
-    ) {
-      host.setAttribute(
-        "error",
-        t("common.numberRequired", "{{label}} must be a number.", {
-          label: options.label,
-        }),
-      );
-      return;
-    }
-    host.removeAttribute("error");
-    options.onCommit(a, b);
-  });
-  return host;
-}
 
 const NO_SINE: BGSine = { radius: 0, loopTime: 0, phase: 0 };
 

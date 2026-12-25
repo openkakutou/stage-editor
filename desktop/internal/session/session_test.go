@@ -60,10 +60,25 @@ func TestOpen_EmptyFile_ReturnedAsError(t *testing.T) {
 	}
 }
 
-func TestOpen_MalformedSectionHeader_ReturnsError(t *testing.T) {
+func TestOpen_HeaderWithoutItsBracket_IsNotAStage(t *testing.T) {
 	_, err := Open(writeFile(t, "bad.def", "[Info\nname = X\n"))
-	if err == nil {
-		t.Fatal("Open of a malformed file must fail")
+	if err == nil || !strings.Contains(err.Error(), "not a stage") {
+		t.Fatalf("Open error = %v, want one saying the file is not a stage", err)
+	}
+}
+
+func TestOpen_BGDefTextInAComment_IsNotAStage(t *testing.T) {
+	text := "[Info]\nname = X\n; [BGDef]\n"
+	_, err := Open(writeFile(t, "comment.def", text))
+	if err == nil || !strings.Contains(err.Error(), "not a stage") {
+		t.Fatalf("Open error = %v, want one saying the file is not a stage", err)
+	}
+}
+
+func TestOpen_BGDefHeaderFollowedByAComment_IsAStage(t *testing.T) {
+	text := "[Info]\nname = X\n\n[BGdef] ; the background\nspr = stage.sff\n"
+	if _, err := Open(writeFile(t, "commented.def", text)); err != nil {
+		t.Fatalf("Open: %v", err)
 	}
 }
 

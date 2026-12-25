@@ -1357,3 +1357,11 @@ details.characteristics-editor__panel {
   --wuik-field-pair-box-width: 3.25rem;
   grid-column: 1 / -1;
 }
+
+/* A box with its "?" on the same row (backlog item 029). */
+.elements-editor__checkbox-row,
+.characteristics-editor__checkbox-row {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--wuik-space-2);
+}

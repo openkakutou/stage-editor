@@ -47,6 +47,7 @@ import {
 } from "./camera-controller.ts";
 import { cameraRange } from "./camera-state.ts";
 import { defaultDrawComposition } from "./canvas-draw.ts";
+import { clearFill } from "./clear-color.ts";
 import {
   INITIAL_VISIBILITY,
   type LayerVisibility,
@@ -78,6 +79,7 @@ export interface StagePreviewOptions {
     plan: DrawCommand[],
     selectedElementIndices: readonly number[],
     hasModelLayer: boolean,
+    fill: string | null,
   ) => void;
   /** The 3D model drawn behind the canvas, for a stage that has one. */
   model?: ModelLayer;
@@ -382,7 +384,13 @@ export function renderStagePreview(
       canvas.width = width;
       canvas.height = height;
     }
-    drawComposition(canvas, plan, selected, hasModelLayer());
+    drawComposition(
+      canvas,
+      plan,
+      selected,
+      hasModelLayer(),
+      clearFill(stage.bgDef),
+    );
     showNothingDrawn();
   }
 
@@ -845,7 +853,14 @@ export function renderStagePreview(
     },
     setSelected(index) {
       selected = index;
-      if (!disposed) drawComposition(canvas, plan, selected, hasModelLayer());
+      if (!disposed)
+        drawComposition(
+          canvas,
+          plan,
+          selected,
+          hasModelLayer(),
+          clearFill(stage.bgDef),
+        );
     },
     seek(tick) {
       if (disposed) return;

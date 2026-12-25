@@ -482,8 +482,10 @@ for the default keys and the design calls specific to this app.
 2. `wasm.saveStage` is called with the *original* `.def` bytes (held in
    the document, for the byte-exact-if-unchanged comparison) plus the
    edited `StageData`. It JSON-serializes the edited value and calls
-   `OpenKakutouStage.save`, which re-parses the original internally — a
-   malformed original is a real error path here, not just `load`'s.
+   `OpenKakutouStage.save`, which re-parses the original internally. Since
+   `stage` v0.41 no text is refused (a header that does not close is
+   skipped, as Ikemen GO skips it): the error paths are a value that is not
+   JSON and a module that answers `null`.
 3. On `{ ok: true, bytes }`, `save-export.ts` triggers a browser download
    of `bytes` named after the original file, then calls `document`'s
    `markStageDocumentSaved()` so `hasUnsavedStageChanges` reports clean

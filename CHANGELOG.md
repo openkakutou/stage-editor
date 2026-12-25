@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-25
+
+### Added
+
+- The fields of a stage the library now reads (stage v0.41.0) can be seen and edited. In the Identity section of the Stage tab: the name the stage select screen shows (`displayname`), the MUGEN version (`mugenversion`) and the Ikemen GO version (`ikemenversion`), each with a help text that says what it does in the game (the versions decide whether the game moves the layers to whole pixels). A "Background" section holds the colour behind the layers (`bgclearcolor`) and a debug colour switch (`debugbg`, magenta in the game).
+- A layer's "Follows the layer before it" box (`positionlink`, in Position) and its window (`maskwindow`, in Drawing: a box and two corners, x counted from the middle of the screen), each edit one undo step, with help and French labels.
+- The stage preview paints the colour behind the layers when the stage writes one (not black) or `debugbg` (magenta); a stage that writes none keeps the page's own surface. `positionlink` and `maskwindow` show in the preview as the library places the layers: a linked layer was drawn at its own start before.
+
+### Changed
+
+- stage v0.41.0 and `@openkakutou/web-ui-kit` ^0.29.5. The library refuses no text any more, as Ikemen GO skips what it cannot read: a `.def` whose header does not close is read as a stage with no sprite sheet (it was a read error), and tests and docs say so.
+- The desktop app asks the library whether a `.def` is a stage (`stage.HasBGDef`) instead of its own pattern, which took a `[BGdef]` followed by a comment for a character's file. The desktop module goes from `stage` v0.13.0 to v0.41.0.
+
 ## [0.24.0] - 2026-12-24
 
 ### Added
@@ -267,7 +280,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The app now uses the shared OpenKakutou design system for its layout and visual style, and can load and save a stage file (background, camera, and layer data) through the underlying stage library — the on-screen file loading, editing, and save screens themselves come in later updates.
 
-[Unreleased]: https://github.com/openkakutou/stage-editor/compare/v0.24.0...HEAD
+[Unreleased]: https://github.com/openkakutou/stage-editor/compare/v0.25.0...HEAD
+[0.25.0]: https://github.com/openkakutou/stage-editor/compare/v0.24.0...v0.25.0
 [0.24.0]: https://github.com/openkakutou/stage-editor/compare/v0.23.0...v0.24.0
 [0.23.0]: https://github.com/openkakutou/stage-editor/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/openkakutou/stage-editor/compare/v0.21.0...v0.22.0

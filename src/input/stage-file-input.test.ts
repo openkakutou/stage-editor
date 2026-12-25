@@ -166,15 +166,30 @@ describe("loadStageFromFolderFiles — candidate resolution passthrough", () => 
 });
 
 describe("loadStageFromChosenEntry — error paths", () => {
-  it("returns a typed parse-error for a malformed .def, not a thrown exception", async () => {
-    const malformed = gathered(
+  it("reads a .def whose header does not close as a stage with no sprite sheet, as the library does", async () => {
+    const unclosed = gathered(
       "stage.def",
       "stage.def",
       new Uint8Array(new TextEncoder().encode("[BGDef\nspr = x\n")),
     );
 
-    const result = await loadStageFromChosenEntry(malformed, [malformed], {
+    const result = await loadStageFromChosenEntry(unclosed, [unclosed], {
       bridgeOptions: testBridgeOptions,
+    });
+
+    expect(result).toEqual({
+      status: "sprite-not-found",
+      fileName: "stage.def",
+      referencedName: "",
+    });
+  });
+
+  it("returns a typed parse-error when the module refuses what it is given, not a thrown exception", async () => {
+    const def = defFile("stage.def");
+
+    const result = await loadStageFromChosenEntry(def, [def], {
+      bridgeOptions: testBridgeOptions,
+      readFileBytes: async () => "[BGDef]" as unknown as Uint8Array,
     });
 
     expect(result.status).toBe("parse-error");

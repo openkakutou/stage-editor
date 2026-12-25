@@ -143,6 +143,10 @@ export interface BGCtrlDef {
 
 export interface BGdef {
   spriteFile: string;
+  /** `bgclearcolor`: the colour the game fills the view with before it draws the layers; black when absent (stage v0.41+). */
+  clearColor?: RGB;
+  /** `debugbg`: the game then fills the view with magenta, whatever `clearColor` says (stage v0.41+). */
+  debugBG?: boolean;
   localCoordWidth: number;
   localCoordHeight: number;
   zOffset: number;
@@ -198,6 +202,10 @@ export interface BGElement {
   type: BGElementType;
   /** Whether this layer floors the camera position (its `roundpos` key, else the stage's). */
   roundPos?: boolean;
+  /** `positionlink`: the layer follows the nearest one before it that does not (stage v0.41+); the module applies it when it places the layers. */
+  positionLink?: boolean;
+  /** `maskwindow`: x1, y1, x2, y2 of the rectangle the layer is cut to, x counted from the middle of the view and the far corner left out; `null` when absent (stage v0.41+). */
+  maskWindow?: [number, number, number, number] | null;
   /** Static sprite reference, used by "normal"/"parallax", zero-value for "anim". */
   sprite: SpriteRef;
   /**
@@ -406,6 +414,11 @@ export interface StageData {
   name: string;
   /** `[Info]` `author` — empty string when the stage's `.def` doesn't set it. */
   author: string;
+  /** `[Info]` `displayname`, the name the stage select shows in the place of `name`; empty when absent (stage v0.41+). */
+  displayName?: string;
+  /** `[Info]` `mugenversion` and `ikemenversion` as written; empty when absent (stage v0.41+). */
+  mugenVersion?: string;
+  ikemenVersion?: string;
   bgDef: BGdef;
   /**
    * `null` (not `[]`) when the stage has no BG elements — mirrors `stage`'s

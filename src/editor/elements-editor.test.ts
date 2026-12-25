@@ -1299,3 +1299,187 @@ describe("renderElementsEditor — a start moved elsewhere is shown without buil
     expect(rebuilt).not.toHaveBeenCalled();
   });
 });
+
+describe("renderElementsEditor — the link and the mask window of a layer (backlog item 029)", () => {
+  function mountLayer(overrides: Partial<BGElement> = {}) {
+    const root = document.createElement("div");
+    const stage = stageWith([
+      element({ name: "sky" }),
+      element({ name: "cloud", ...overrides }),
+    ]);
+    const history = new CommandStack();
+    renderElementsEditor(root, stage, oneSpriteGroup, {
+      selectedElements: pick(stage, 1),
+      onChange: (command) => history.push(command),
+    });
+    openSection(root, "drawing");
+    const field = (name: string) =>
+      root.querySelector(`[data-field="${name}"]`) as HTMLElement;
+    const layer = () => (stage.elements ?? [])[1] as BGElement;
+    return { root, stage, history, field, layer };
+  }
+
+  const tick = (box: HTMLElement, checked: boolean) =>
+    box.dispatchEvent(
+      new CustomEvent("wuik-change", { detail: { checked }, bubbles: true }),
+    );
+  const change = (box: HTMLElement, first: string, second: string) =>
+    box.dispatchEvent(
+      new CustomEvent("wuik-change", {
+        detail: { first, second },
+        bubbles: true,
+      }),
+    );
+
+  it("puts the link in the Position section, unticked for a layer that writes no positionlink", () => {
+    const { root, field } = mountLayer();
+
+    const position = root.querySelector('[data-section="position"]');
+    expect(position?.contains(field("positionLink"))).toBe(true);
+    expect(field("positionLink").hasAttribute("checked")).toBe(false);
+    expect(field("positionLink").getAttribute("label")).toBe(
+      "Follows the layer before it",
+    );
+  });
+
+  it("shows a link the stage writes ticked", () => {
+    const { field } = mountLayer({ positionLink: true });
+
+    expect(field("positionLink").hasAttribute("checked")).toBe(true);
+  });
+
+  it("ticks and unticks the link, one undo step each, and undo and redo put the box back", () => {
+    const { history, field, layer } = mountLayer();
+
+    tick(field("positionLink"), true);
+    expect(layer().positionLink).toBe(true);
+    tick(field("positionLink"), false);
+    expect(layer().positionLink).toBe(false);
+
+    history.undo();
+    expect(layer().positionLink).toBe(true);
+    expect(field("positionLink").hasAttribute("checked")).toBe(true);
+    history.undo();
+    expect(layer().positionLink).toBe(false);
+    expect(field("positionLink").hasAttribute("checked")).toBe(false);
+    history.redo();
+    expect(layer().positionLink).toBe(true);
+  });
+
+  it("says in plain words what following the layer before does", () => {
+    const { root } = mountLayer();
+
+    const help = root.querySelector('[data-section="position"] wuik-help-hint');
+    expect(help?.textContent).toMatch(/start/i);
+    expect(help?.textContent).toMatch(/scrolls/i);
+  });
+
+  it("offers no window to a layer that writes no maskwindow, and fields once it is ticked", () => {
+    const { field, layer } = mountLayer();
+
+    expect(field("maskWindowOn").hasAttribute("checked")).toBe(false);
+    expect(field("maskWindow.topLeft").hidden).toBe(true);
+
+    tick(field("maskWindowOn"), true);
+
+    expect(layer().maskWindow).toEqual([-160, 0, 160, 240]);
+    expect(field("maskWindow.topLeft").hidden).toBe(false);
+    expect(field("maskWindow.topLeft").getAttribute("first")).toBe("-160");
+    expect(field("maskWindow.bottomRight").getAttribute("second")).toBe("240");
+  });
+
+  it("shows the window a layer writes, its two corners", () => {
+    const { field } = mountLayer({ maskWindow: [-100, 10, 100, 200] });
+
+    expect(field("maskWindowOn").hasAttribute("checked")).toBe(true);
+    expect(field("maskWindow.topLeft").getAttribute("first")).toBe("-100");
+    expect(field("maskWindow.topLeft").getAttribute("second")).toBe("10");
+    expect(field("maskWindow.bottomRight").getAttribute("first")).toBe("100");
+    expect(field("maskWindow.bottomRight").getAttribute("second")).toBe("200");
+  });
+
+  it("edits a corner as one undo step, and undo puts the old corner back", () => {
+    const { history, field, layer } = mountLayer({
+      maskWindow: [-100, 10, 100, 200],
+    });
+
+    change(field("maskWindow.topLeft"), "-50", "20");
+
+    expect(layer().maskWindow).toEqual([-50, 20, 100, 200]);
+    history.undo();
+    expect(layer().maskWindow).toEqual([-100, 10, 100, 200]);
+    expect(field("maskWindow.topLeft").getAttribute("first")).toBe("-100");
+    history.redo();
+    expect(layer().maskWindow).toEqual([-50, 20, 100, 200]);
+  });
+
+  it("takes the window away with its box, in one undo step that brings the same window back", () => {
+    const { history, field, layer } = mountLayer({
+      maskWindow: [-100, 10, 100, 200],
+    });
+
+    tick(field("maskWindowOn"), false);
+
+    expect(layer().maskWindow).toBeNull();
+    expect(field("maskWindow.topLeft").hidden).toBe(true);
+    history.undo();
+    expect(layer().maskWindow).toEqual([-100, 10, 100, 200]);
+    expect(field("maskWindowOn").hasAttribute("checked")).toBe(true);
+    expect(field("maskWindow.topLeft").hidden).toBe(false);
+  });
+
+  it("says a corner that is not a number and changes nothing", () => {
+    const { history, field, layer } = mountLayer({
+      maskWindow: [-100, 10, 100, 200],
+    });
+
+    change(field("maskWindow.topLeft"), "abc", "20");
+
+    expect(field("maskWindow.topLeft").getAttribute("error")).toMatch(
+      /number/i,
+    );
+    expect(layer().maskWindow).toEqual([-100, 10, 100, 200]);
+    expect(history.canUndo).toBe(false);
+  });
+
+  it("starts a window the size of the stage's own view", () => {
+    const root = document.createElement("div");
+    const stage = stageWith([element({ name: "sky" })]);
+    stage.bgDef.localCoordWidth = 640;
+    stage.bgDef.localCoordHeight = 480;
+    renderElementsEditor(root, stage, oneSpriteGroup, {
+      selectedElements: pick(stage, 0),
+      onChange: () => {},
+    });
+    openSection(root, "drawing");
+
+    tick(
+      root.querySelector('[data-field="maskWindowOn"]') as HTMLElement,
+      true,
+    );
+
+    expect(stage.elements?.[0]?.maskWindow).toEqual([-320, 0, 320, 480]);
+  });
+
+  it("renders the labels and help in French", async () => {
+    const i18n = await initAppI18n();
+    await i18n.changeLanguage("fr");
+    const { root, field } = mountLayer({ maskWindow: [-100, 10, 100, 200] });
+
+    expect(field("positionLink").getAttribute("label")).toBe(
+      "Suit la couche d'avant",
+    );
+    expect(field("maskWindowOn").getAttribute("label")).toBe(
+      "Découper la couche dans une fenêtre",
+    );
+    expect(field("maskWindow.topLeft").getAttribute("label")).toBe(
+      "Coin haut gauche (x, y)",
+    );
+    expect(
+      root.querySelector('[data-section="position"] wuik-help-hint')
+        ?.textContent,
+    ).toMatch(/départ/);
+
+    await i18n.changeLanguage("en");
+  });
+});

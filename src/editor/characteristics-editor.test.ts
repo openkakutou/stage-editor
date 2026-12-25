@@ -1,7 +1,11 @@
 import type { Command } from "@openkakutou/web-ui-kit";
 import { describe, expect, it, vi } from "vitest";
 import { initAppI18n } from "../i18n/i18n.ts";
-import { commitKitField, typeInKitField } from "../test-support/kit-fields.ts";
+import {
+  commitKitField,
+  toggleKitField,
+  typeInKitField,
+} from "../test-support/kit-fields.ts";
 import type { StageData } from "../wasm/types.ts";
 import {
   defaultReflection,
@@ -611,5 +615,176 @@ describe("renderCharacteristicsEditor — the music of the stage", () => {
 
     expect(root.querySelector('[data-action="choose-music"]')).not.toBeNull();
     expect(root.querySelector('[data-action="play-music"]')).toBeNull();
+  });
+});
+
+describe("renderCharacteristicsEditor — what the library now reads of [Info] and [BGdef] (backlog item 029)", () => {
+  function pushedTo(commands: Command[]) {
+    return { onChange: (command: Command) => commands.push(command) };
+  }
+
+  function boxFor(root: HTMLElement, field: string): HTMLElement {
+    const el = root.querySelector<HTMLElement>(`[data-field="${field}"]`);
+    if (!el) throw new Error(`no field ${field}`);
+    return el;
+  }
+
+  it.each([
+    ["displayName", "Shown name", "Other name"],
+    ["mugenVersion", "1.1", "1.0"],
+    ["ikemenVersion", "0.99", "1.0"],
+  ] as const)("edits %s as one undo step", (field, before, after) => {
+    const root = document.createElement("div");
+    const stage = stageWith({ [field]: before });
+    const commands: Command[] = [];
+    renderCharacteristicsEditor(root, stage, pushedTo(commands));
+
+    const input = boxFor(root, field);
+    expect(input.getAttribute("value")).toBe(before);
+    typeInKitField(input, after);
+
+    expect(stage[field]).toBe(after);
+    expect(commands).toHaveLength(1);
+    commands[0].undo();
+    expect(stage[field]).toBe(before);
+    commands[0].do();
+    expect(stage[field]).toBe(after);
+  });
+
+  it("shows the three [Info] fields empty for a stage that gives none of them", () => {
+    const root = document.createElement("div");
+    renderCharacteristicsEditor(root, stageWith(), {});
+
+    for (const field of ["displayName", "mugenVersion", "ikemenVersion"]) {
+      expect(boxFor(root, field).getAttribute("value")).toBe("");
+    }
+  });
+
+  it("says in plain words what each [Info] field does in the game", () => {
+    const root = document.createElement("div");
+    renderCharacteristicsEditor(root, stageWith(), {});
+
+    expect(boxFor(root, "displayName").getAttribute("hint")).toMatch(
+      /stage select/i,
+    );
+    expect(boxFor(root, "mugenVersion").getAttribute("hint")).toMatch(
+      /whole pixels/i,
+    );
+    expect(boxFor(root, "ikemenVersion").getAttribute("hint")).toMatch(
+      /whole pixels/i,
+    );
+  });
+
+  it("puts the clear colour and the debug switch in a background section of their own", () => {
+    const root = document.createElement("div");
+    renderCharacteristicsEditor(root, stageWith(), {});
+
+    const section = root.querySelector(".characteristics-editor__background");
+    expect(section?.querySelector("summary")?.textContent).toBe("Background");
+    expect(section?.querySelector('[data-field="bgDef.clearColor"]')).not.toBe(
+      null,
+    );
+    expect(section?.querySelector('[data-field="bgDef.debugBG"]')).not.toBe(
+      null,
+    );
+  });
+
+  it("shows black behind the layers for a stage that writes no bgclearcolor", () => {
+    const root = document.createElement("div");
+    renderCharacteristicsEditor(root, stageWith(), {});
+
+    expect(boxFor(root, "bgDef.clearColor").getAttribute("value")).toBe(
+      "#000000",
+    );
+  });
+
+  it("commits the clear colour as its three channels, one undo step, and undo restores the old ones", () => {
+    const root = document.createElement("div");
+    const stage = stageWith();
+    stage.bgDef.clearColor = { r: 1, g: 2, b: 44 };
+    const commands: Command[] = [];
+    renderCharacteristicsEditor(root, stage, pushedTo(commands));
+
+    const picker = boxFor(root, "bgDef.clearColor");
+    picker.dispatchEvent(
+      new CustomEvent("wuik-change", {
+        detail: { value: "#ff8001" },
+        bubbles: true,
+      }),
+    );
+
+    expect(stage.bgDef.clearColor).toEqual({ r: 255, g: 128, b: 1 });
+    expect(commands).toHaveLength(1);
+    commands[0].undo();
+    expect(stage.bgDef.clearColor).toEqual({ r: 1, g: 2, b: 44 });
+    expect(picker.getAttribute("value")).toBe("#01022c");
+  });
+
+  it("switches the debug colour on and off, one undo step each", () => {
+    const root = document.createElement("div");
+    const stage = stageWith();
+    const commands: Command[] = [];
+    renderCharacteristicsEditor(root, stage, pushedTo(commands));
+
+    const box = boxFor(root, "bgDef.debugBG");
+    toggleKitField(box, true);
+    expect(stage.bgDef.debugBG).toBe(true);
+    toggleKitField(box, false);
+    expect(stage.bgDef.debugBG).toBe(false);
+
+    expect(commands).toHaveLength(2);
+    // Two toggles are two steps, never merged into one.
+    expect(commands[0].coalesceKey).toBeUndefined();
+    commands[1].undo();
+    expect(stage.bgDef.debugBG).toBe(true);
+    expect(box.hasAttribute("checked")).toBe(true);
+    commands[0].undo();
+    expect(stage.bgDef.debugBG).toBe(false);
+    expect(box.hasAttribute("checked")).toBe(false);
+  });
+
+  it("explains the clear colour and the debug switch next to their fields", () => {
+    const root = document.createElement("div");
+    renderCharacteristicsEditor(root, stageWith(), {});
+
+    const hints = [
+      ...root.querySelectorAll(
+        ".characteristics-editor__background wuik-help-hint",
+      ),
+    ].map((hint) => hint.textContent);
+    expect(hints).toHaveLength(2);
+    expect(hints[0]).toMatch(/before it draws the layers/i);
+    expect(hints[1]).toMatch(/magenta/i);
+  });
+
+  it("renders the new fields and their help in French", async () => {
+    const i18n = await initAppI18n();
+    await i18n.changeLanguage("fr");
+    const root = document.createElement("div");
+
+    renderCharacteristicsEditor(root, stageWith(), {});
+
+    expect(boxFor(root, "displayName").getAttribute("label")).toBe(
+      "Nom sur l'écran de sélection",
+    );
+    expect(boxFor(root, "displayName").getAttribute("hint")).toMatch(
+      /sélection/,
+    );
+    expect(boxFor(root, "mugenVersion").getAttribute("label")).toBe(
+      "Version de MUGEN",
+    );
+    expect(boxFor(root, "ikemenVersion").getAttribute("label")).toBe(
+      "Version d'Ikemen GO",
+    );
+    expect(
+      root.querySelector(".characteristics-editor__background summary")
+        ?.textContent,
+    ).toBe("Fond");
+    expect(
+      root.querySelector(".characteristics-editor__background wuik-help-hint")
+        ?.textContent,
+    ).toMatch(/avant de dessiner les couches/);
+
+    await i18n.changeLanguage("en");
   });
 });

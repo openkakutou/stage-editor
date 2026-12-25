@@ -1,6 +1,7 @@
 import type { Command } from "@openkakutou/web-ui-kit";
 import { t } from "../i18n/i18n.ts";
 import type { FighterImage, RGB, StageData } from "../wasm/types.ts";
+import { helpHint, labelledCheckbox } from "./compact-fields.ts";
 import { fieldCommand } from "./field-command.ts";
 import { foldedSection } from "./folded-section.ts";
 // Characteristics editor (backlog item 003): a form for a loaded stage's
@@ -62,12 +63,49 @@ export interface CharacteristicsEditorOptions {
   musicPlayer?: MusicPlayer;
 }
 
-type TextField = "name" | "author" | "musicFile";
+type TextField =
+  | "name"
+  | "displayName"
+  | "author"
+  | "mugenVersion"
+  | "ikemenVersion"
+  | "musicFile";
 
-function textFields(): readonly { field: TextField; label: string }[] {
+function textFields(): readonly {
+  field: TextField;
+  label: string;
+  help?: string;
+}[] {
   return [
     { field: "name", label: t("characteristics.nameLabel", "Name") },
+    {
+      field: "displayName",
+      label: t(
+        "characteristics.displayNameLabel",
+        "Name on the stage select screen",
+      ),
+      help: t(
+        "characteristics.displayNameHelp",
+        "The name the stage select screen shows. Leave it empty to show the name above.",
+      ),
+    },
     { field: "author", label: t("characteristics.authorLabel", "Author") },
+    {
+      field: "mugenVersion",
+      label: t("characteristics.mugenVersionLabel", "MUGEN version"),
+      help: t(
+        "characteristics.mugenVersionHelp",
+        "The MUGEN version the stage was made for, such as 1.1. A stage that gives no Ikemen GO version and a MUGEN version other than 1.0 or 1.1 (or none) has its layers moved to whole pixels by the game; with 1.0 or 1.1 they move smoothly.",
+      ),
+    },
+    {
+      field: "ikemenVersion",
+      label: t("characteristics.ikemenVersionLabel", "Ikemen GO version"),
+      help: t(
+        "characteristics.ikemenVersionHelp",
+        "The Ikemen GO version the stage was made for, such as 0.99 or 1.0. With no version, or a 0.x one, the game may move the layers to whole pixels (see the MUGEN version); from 1.0 on it does not.",
+      ),
+    },
     {
       field: "musicFile",
       label: t("characteristics.musicLabel", "Music file (next to the .def)"),
@@ -129,8 +167,8 @@ export function renderCharacteristicsEditor(
   const identityTitle = document.createElement("h2");
   identityTitle.textContent = t("characteristics.identityHeading", "Identity");
   identity.appendChild(identityTitle);
-  for (const { field, label } of textFields()) {
-    identity.appendChild(buildTextField(field, label, stage, onChange));
+  for (const { field, label, help } of textFields()) {
+    identity.appendChild(buildTextField(field, label, stage, onChange, help));
   }
 
   if (options.onSpriteSheet !== undefined) {
@@ -236,6 +274,7 @@ export function renderCharacteristicsEditor(
     );
   }
 
+  const background = buildBackgroundPanel(stage, onChange);
   const shadow = buildImagePanel("shadow", stage.shadow, onChange);
   const reflection = buildImagePanel("reflection", stage.reflection, onChange);
 
@@ -246,6 +285,7 @@ export function renderCharacteristicsEditor(
     foldPanel(camera, "stage-camera", true),
     foldPanel(zoom, "stage-zoom", true),
     foldPanel(boundaries, "stage-boundaries", false),
+    foldPanel(background, "stage-background", false),
     foldPanel(shadow, "stage-shadow", false),
     foldPanel(reflection, "stage-reflection", false),
   );
@@ -266,6 +306,73 @@ export function renderCharacteristicsEditor(
   });
 
   root.appendChild(container);
+}
+
+const BLACK: RGB = { r: 0, g: 0, b: 0 };
+
+/** The colour the game fills the view with before the layers (`bgclearcolor`), and the switch that makes it magenta (`debugbg`). */
+function buildBackgroundPanel(
+  stage: StageData,
+  onChange: (command: Command) => void,
+): HTMLElement {
+  const panel = document.createElement("div");
+  panel.className =
+    "characteristics-editor__panel characteristics-editor__background";
+  const title = document.createElement("h2");
+  title.textContent = t("characteristics.backgroundHeading", "Background");
+  panel.appendChild(title);
+
+  const colourLabel = t(
+    "characteristics.clearColorLabel",
+    "Colour behind the layers",
+  );
+  panel.appendChild(
+    buildColorField(
+      "bgDef.clearColor",
+      colourLabel,
+      stage.bgDef.clearColor ?? BLACK,
+      (color) => {
+        stage.bgDef.clearColor = color;
+      },
+      onChange,
+      t(
+        "characteristics.clearColorHelp",
+        "The colour the game fills the screen with before it draws the layers. It shows wherever no layer covers the screen. Black when the stage gives none.",
+      ),
+    ),
+  );
+
+  const debugLabel = t("characteristics.debugBgLabel", "Debug colour");
+  const debugBox = labelledCheckbox({
+    field: "bgDef.debugBG",
+    label: debugLabel,
+    checked: stage.bgDef.debugBG ?? false,
+    onCommit: (checked) => {
+      const oldValue = stage.bgDef.debugBG ?? false;
+      if (checked === oldValue) return;
+      const apply = (value: boolean) => {
+        stage.bgDef.debugBG = value;
+        debugBox.toggleAttribute("checked", value);
+      };
+      apply(checked);
+      onChange(fieldCommand({ oldValue, newValue: checked, apply }));
+    },
+  });
+  const debugRow = document.createElement("div");
+  debugRow.className =
+    "characteristics-editor__field characteristics-editor__checkbox-row";
+  debugRow.append(
+    debugBox,
+    helpHint(
+      t("characteristics.debugBgHelpLabel", "Help: debug colour"),
+      t(
+        "characteristics.debugBgHelp",
+        "The game fills the screen with magenta instead of the colour above, so that any place no layer covers stands out. Meant for testing a stage; switch it off before sharing it.",
+      ),
+    ),
+  );
+  panel.appendChild(debugRow);
+  return panel;
 }
 
 type ImageKind = "shadow" | "reflection";
@@ -466,6 +573,7 @@ function buildColorField(
   initialValue: RGB,
   commit: (value: RGB) => void,
   onChange: (command: Command) => void,
+  help?: string,
 ): HTMLElement {
   const wrapper = document.createElement("div");
   wrapper.className = "characteristics-editor__field";
@@ -481,6 +589,14 @@ function buildColorField(
   picker.setAttribute("label", label);
   picker.setAttribute("value", toHex(initialValue));
   wrapper.appendChild(picker);
+  if (help !== undefined) {
+    wrapper.appendChild(
+      helpHint(
+        t("characteristics.helpLabel", "Help: {{label}}", { label }),
+        help,
+      ),
+    );
+  }
 
   let currentValue = initialValue;
 
@@ -507,6 +623,7 @@ function buildTextField(
   label: string,
   stage: StageData,
   onChange: (command: Command) => void,
+  help?: string,
 ): HTMLElement {
   // The kit's text field, with its label.
   const input = document.createElement("wuik-text-input") as HTMLElement & {
@@ -517,6 +634,7 @@ function buildTextField(
   input.className = "characteristics-editor__input";
   input.dataset.field = field;
   input.setAttribute("value", stage[field] ?? "");
+  if (help !== undefined) input.setAttribute("hint", help);
 
   input.addEventListener("wuik-input", (event) => {
     const oldValue = stage[field] ?? "";

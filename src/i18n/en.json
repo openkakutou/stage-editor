@@ -78,7 +78,20 @@
     "musicLabel": "Music file (next to the .def)",
     "chooseMusic": "Choose a music file…",
     "playMusic": "Play",
-    "stopMusic": "Stop"
+    "stopMusic": "Stop",
+    "displayNameLabel": "Name on the stage select screen",
+    "displayNameHelp": "The name the stage select screen shows. Leave it empty to show the name above.",
+    "mugenVersionLabel": "MUGEN version",
+    "mugenVersionHelp": "The MUGEN version the stage was made for, such as 1.1. A stage that gives no Ikemen GO version and a MUGEN version other than 1.0 or 1.1 (or none) has its layers moved to whole pixels by the game; with 1.0 or 1.1 they move smoothly.",
+    "ikemenVersionLabel": "Ikemen GO version",
+    "ikemenVersionHelp": "The Ikemen GO version the stage was made for, such as 0.99 or 1.0. With no version, or a 0.x one, the game may move the layers to whole pixels (see the MUGEN version); from 1.0 on it does not.",
+    "backgroundHeading": "Background",
+    "clearColorLabel": "Colour behind the layers",
+    "clearColorHelp": "The colour the game fills the screen with before it draws the layers. It shows wherever no layer covers the screen. Black when the stage gives none.",
+    "debugBgLabel": "Debug colour",
+    "debugBgHelpLabel": "Help: debug colour",
+    "debugBgHelp": "The game fills the screen with magenta instead of the colour above, so that any place no layer covers stands out. Meant for testing a stage; switch it off before sharing it.",
+    "helpLabel": "Help: {{label}}"
   },
   "common": {
     "numberRequired": "{{label}} must be a number."
@@ -147,7 +160,15 @@
     "sineLoop": "Ticks",
     "sinePhase": "Phase of the sine on {{axis}} (degrees)",
     "sinePhaseShort": "Phase (°)",
-    "placedNote": "Placed at {{x}}, {{y}}: drag it."
+    "placedNote": "Placed at {{x}}, {{y}}: drag it.",
+    "positionLinkLabel": "Follows the layer before it",
+    "positionLinkHelpLabel": "Help: follows the layer before it",
+    "positionLinkHelp": "The layer's start is counted from the nearest layer before it that follows none, and it scrolls and moves with that layer, as if it were stuck to it. The scroll ratio of its own is then not used.",
+    "maskWindowLabel": "Cut the layer to a window",
+    "maskWindowHelpLabel": "Help: window",
+    "maskWindowHelp": "Only the part of the layer inside this rectangle is drawn. The first number of each corner counts from the middle of the screen (negative is left of it), the second from the top of the screen. The right and bottom edges are left out.",
+    "maskWindowTopLeft": "Top left corner (x, y)",
+    "maskWindowBottomRight": "Bottom right corner (x, y)"
   },
   "model": {
     "modelPlacementHeading": "3D Model Placement",
